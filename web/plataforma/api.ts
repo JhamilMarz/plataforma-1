@@ -9,6 +9,9 @@ export interface Yo {
   correo: string
   super_admin: '' | 'falta_codigo' | 'activo'
   empresas: { slug: string; nombre: string }[]
+  /** Empresas que un super admin puede ver ahora, solo lectura. */
+  soporte: { slug: string; nombre: string }[]
+  demo: boolean
 }
 
 export async function salir() {

@@ -15,12 +15,15 @@
     <Aviso>Para administrar la plataforma, entra con tu contraseña y tu código de verificación.</Aviso>
     <div><Boton tono="principal" href="/auth/entrar?metodo=codigo">Entrar con código</Boton></div>
   {/if}
+  {#if yo.super_admin === 'activo'}
+    <div><Boton tono="principal" href="/admin">Administrar la plataforma</Boton></div>
+  {/if}
   {#if yo.empresas.length > 0}
     <h2>Tus empresas</h2>
     <ul>
       {#each yo.empresas as e (e.slug)}<li><Boton href="/t/{e.slug}">{e.nombre}</Boton></li>{/each}
     </ul>
-  {:else}
+  {:else if !yo.super_admin}
     <Aviso>Todavía no perteneces a ninguna empresa.</Aviso>
   {/if}
   <div><Boton onclick={salir}>Salir</Boton></div>

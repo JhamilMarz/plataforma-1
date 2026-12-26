@@ -85,7 +85,7 @@ func TestProductosIntegrado(t *testing.T) {
 	// Sin el módulo, ni quien administra entra.
 	e.ejecutar(`DELETE FROM plataforma.tenant_modulo`)
 	admin.api("GET", "/api/t/andina/m/productos/", nil, 403, nil)
-	e.ejecutar(`INSERT INTO plataforma.tenant_modulo (tenant_id, modulo) SELECT id, 'productos' FROM plataforma.tenant`)
+	e.ejecutar(`INSERT INTO plataforma.tenant_modulo (tenant_id, modulo) SELECT id, 'productos' FROM plataforma.tenant WHERE NOT demo`)
 
 	admin.api("DELETE", "/api/t/andina/equipo/miembros/"+id, nil, 204, nil)
 	n.api("GET", "/api/t/andina/m/productos/", nil, 403, nil)
@@ -212,7 +212,7 @@ func TestCrearEmpresaTodoONada(t *testing.T) {
 		t.Error("creó la empresa sin poder enviar la invitación")
 	}
 	e.p.cfg.Correo.Direccion = bueno
-	if valor[int](e, `SELECT count(*) FROM plataforma.tenant`) != 0 {
+	if valor[int](e, `SELECT count(*) FROM plataforma.tenant WHERE NOT demo`) != 0 {
 		t.Error("quedaron empresas a medias")
 	}
 	if _, err := e.p.CrearEmpresa(t.Context(), nil, buena); err != nil {

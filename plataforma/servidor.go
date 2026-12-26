@@ -58,6 +58,7 @@ type Plataforma struct {
 	http        *http.Client
 	modulos     *anfitrion.Servidor
 	manifiestos []sdk.Manifiesto
+	instalados  map[string]sdk.Modulo // por id
 	// Correos por empresa, para que nadie use la plataforma para hacer spam.
 	limiteCorreos *limite
 	manejador     http.Handler
@@ -72,7 +73,14 @@ func Nueva(ctx context.Context, c Config, bd *pgxpool.Pool, log *slog.Logger, mo
 	if p.modulos, err = anfitrion.Nuevo(ctx, bd, p, p.fallos, modulos...); err != nil {
 		return nil, err
 	}
-	p.manifiestos = p.modulos.Manifiestos()
+	p.manifiestos, p.instalados = p.modulos.Manifiestos(), map[string]sdk.Modulo{}
+	for _, m := range modulos {
+		man, err := sdk.LeerManifiesto(m.Archivos())
+		if err != nil {
+			return nil, err
+		}
+		p.instalados[man.ID] = m
+	}
 
 	// El backend llega a Keycloak por la red interna, pero los tokens los
 	// firma con su dirección pública.
@@ -111,8 +119,10 @@ func (p *Plataforma) rutas() http.Handler {
 			}
 		})
 	}
-	// Lo que se puede pedir sin sesión tiene un límite por persona.
-	abierta := nuevoLimite(30, time.Minute)
+	// Lo que se puede pedir sin sesión tiene un límite por dirección. Es amplio
+	// porque una oficina entera suele compartir una; adivinar contraseñas lo
+	// frena Keycloak, por cuenta.
+	abierta := nuevoLimite(120, time.Minute)
 	limitada := func(f func(http.ResponseWriter, *http.Request) error) func(http.ResponseWriter, *http.Request) error {
 		return func(w http.ResponseWriter, r *http.Request) error {
 			if !abierta.permitir(p.ip(r)) {
@@ -131,11 +141,13 @@ func (p *Plataforma) rutas() http.Handler {
 	poner("GET /auth/entrar", limitada(p.entrar))
 	poner("GET /auth/retorno", limitada(p.retorno))
 	poner("POST /auth/salir", p.salir)
+	poner("POST /auth/demo", limitada(p.entrarDemo))
 	poner("GET /api/opciones", p.opciones)
 	poner("GET /api/yo", p.yo)
 	poner("POST /api/invitacion/ver", limitada(p.verInvitacion))
 	poner("POST /api/invitacion/aceptar", limitada(p.aceptarInvitacion))
 	p.rutasEquipo(poner)
+	p.rutasAdministracion(poner)
 	mux.Handle("/api/t/", p.modulos)
 	poner("/api/", func(http.ResponseWriter, *http.Request) error { return sdk.ErrNoEncontrado() })
 	mux.HandleFunc("/", anfitrion.Pagina(p.cfg.Web))
@@ -152,7 +164,11 @@ func (p *Plataforma) rutas() http.Handler {
 
 // opciones dice qué formas de entrar hay, para dibujar los botones.
 func (p *Plataforma) opciones(w http.ResponseWriter, r *http.Request) error {
-	return anfitrion.JSON(w, 200, map[string]bool{"google": p.cfg.GoogleID != ""})
+	demo, err := p.hayDemo(r.Context())
+	if err != nil {
+		return err
+	}
+	return anfitrion.JSON(w, 200, map[string]bool{"google": p.cfg.GoogleID != "", "demo": demo})
 }
 
 // consulta es lo común a una conexión y a una transacción.

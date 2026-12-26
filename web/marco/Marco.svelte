@@ -14,7 +14,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { Aviso, comoError, crearApi, type Api, type ContextoModulo, type DefinicionModulo } from '@plataforma/ui'
-  import { buscarPantalla, leerUrl, type Registro } from './rutas.ts'
+  import Encabezado from './Encabezado.svelte'
+  import { alPulsar, buscarPantalla, leerUrl, type Registro } from './rutas.ts'
 
   type Contexto = Pick<ContextoModulo, 'empresa' | 'usuario'> & {
     permisos: string[]
@@ -60,17 +61,9 @@
       params,
     }
   }
-
-  // Los enlaces internos cambian de pantalla sin recargar la página.
-  function alPulsar(e: MouseEvent) {
-    const a = (e.target as Element).closest('a')
-    if (!a || a.target || a.origin !== location.origin || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
-    e.preventDefault()
-    navegar(a.pathname + a.search)
-  }
 </script>
 
-<svelte:document onclick={alPulsar} />
+<svelte:document onclick={(e) => alPulsar(e, navegar)} />
 
 {#snippet enlace(href: string, texto: string, modulo: string)}
   <a {href} aria-current={camino === href ? 'page' : modulo && url?.modulo === modulo ? 'true' : undefined}>{texto}</a>
@@ -93,23 +86,22 @@
   {#await cargando}
     <main aria-busy="true"></main>
   {:then c}
-    <header>
-      <strong>{c.empresa.nombre}</strong>
-      <nav aria-label="Módulos">
-        {#each c.modulos as mod (mod.id)}
-          {#each mod.menu as entrada (entrada.ruta)}
-            {@render enlace(direccion(c.empresa.slug, mod.id, entrada.ruta), entrada.texto, mod.id)}
-          {/each}
+    <Encabezado titulo={c.empresa.nombre} etiqueta="Módulos">
+      {#each c.modulos as mod (mod.id)}
+        {#each mod.menu as entrada (entrada.ruta)}
+          {@render enlace(direccion(c.empresa.slug, mod.id, entrada.ruta), entrada.texto, mod.id)}
         {/each}
-        {#each Object.entries(paginas) as [id, pagina] (id)}
-          {#if c.permisos.includes(pagina.permiso)}
-            {@render enlace(`/t/${c.empresa.slug}/${id}`, pagina.texto, '')}
-          {/if}
-        {/each}
-      </nav>
-      <span>{c.usuario.nombre}</span>
-      {@render cuenta?.()}
-    </header>
+      {/each}
+      {#each Object.entries(paginas) as [id, pagina] (id)}
+        {#if c.permisos.includes(pagina.permiso)}
+          {@render enlace(`/t/${c.empresa.slug}/${id}`, pagina.texto, '')}
+        {/if}
+      {/each}
+      {#snippet final()}
+        <span>{c.usuario.nombre}</span>
+        {@render cuenta?.()}
+      {/snippet}
+    </Encabezado>
     <main>
       {#if url!.pagina}
         {#if pagina && c.permisos.includes(pagina.permiso)}
@@ -133,14 +125,5 @@
 {/if}
 
 <style>
-  header {
-    display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e5);
-    padding: var(--e3) var(--e5); background: var(--superficie); border-bottom: 1px solid var(--borde);
-  }
-  nav { display: flex; flex-wrap: wrap; gap: var(--e4); flex: 1; }
-  nav a { color: var(--texto-suave); text-decoration: none; padding-block: var(--e1); border-bottom: 2px solid transparent; }
-  nav a:hover { color: var(--texto); }
-  nav a[aria-current] { color: var(--texto); border-color: var(--acento); }
-  span { color: var(--texto-suave); font-size: 0.875rem; }
   main { max-width: 64rem; margin: 0 auto; padding: var(--e5); }
 </style>

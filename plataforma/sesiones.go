@@ -32,29 +32,38 @@ type sesion struct {
 	Correo      string
 	SuperAdmin  bool // la cuenta es de super admin
 	DobleFactor bool // entró con el código de verificación
+	Demo        bool
+}
+
+type sesionNueva struct {
+	usuario     string
+	dobleFactor bool
+	duracion    duracion
+	token       *oauth2.Token // nil en la Demo, que no pasa por Keycloak
 }
 
 // abrirSesion crea la sesión y su cookie.
-func (p *Plataforma) abrirSesion(ctx context.Context, w http.ResponseWriter, usuario string, superAdmin, dobleFactor bool, tok *oauth2.Token) error {
-	d := duracionUsuario
-	if superAdmin {
-		d = duracionSuperAdmin
-	}
+func (p *Plataforma) abrirSesion(ctx context.Context, w http.ResponseWriter, s sesionNueva) error {
 	codigo := nuevoCodigo()
 	h := huella(codigo)
+	var refresh []byte
+	renovar := time.Now().Add(s.duracion.total)
+	if s.token != nil {
+		refresh, renovar = p.cifrar([]byte(s.token.RefreshToken), h), renovarEn(s.token)
+	}
 	err := pgx.BeginFunc(ctx, p.bd, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO plataforma.sesion (huella, usuario_id, doble_factor, refresh, renovar_en, inactividad, vence_en)
 			VALUES ($1, $2, $3, $4, $5, $6, now() + $7::interval)`,
-			h, usuario, dobleFactor, p.cifrar([]byte(tok.RefreshToken), h), renovarEn(tok), d.inactividad, d.total); err != nil {
+			h, s.usuario, s.dobleFactor, refresh, renovar, s.duracion.inactividad, s.duracion.total); err != nil {
 			return err
 		}
-		return auditar(ctx, tx, evento{usuario: &usuario, accion: "sesion.iniciada"})
+		return auditar(ctx, tx, evento{usuario: &s.usuario, accion: "sesion.iniciada"})
 	})
 	if err != nil {
 		return err
 	}
-	p.ponerCookie(w, "sesion", codigo, d.total)
+	p.ponerCookie(w, "sesion", codigo, s.duracion.total)
 	return nil
 }
 
@@ -70,12 +79,12 @@ func (p *Plataforma) sesionDe(r *http.Request) (*sesion, error) {
 	s := &sesion{huella: huella(codigo)}
 	var vigente, renovar, vista bool
 	err := p.bd.QueryRow(ctx, `
-		SELECT u.id::text, u.nombre, u.correo, u.super_admin, s.doble_factor,
+		SELECT u.id::text, u.nombre, u.correo, u.super_admin, s.doble_factor, u.demo,
 		  u.activo AND now() < s.vence_en AND now() < s.vista_en + s.inactividad,
 		  s.renovar_en <= now(), s.vista_en < now() - interval '1 minute'
 		FROM plataforma.sesion s JOIN plataforma.usuario u ON u.id = s.usuario_id
 		WHERE s.huella = $1`, s.huella).
-		Scan(&s.UsuarioID, &s.Nombre, &s.Correo, &s.SuperAdmin, &s.DobleFactor, &vigente, &renovar, &vista)
+		Scan(&s.UsuarioID, &s.Nombre, &s.Correo, &s.SuperAdmin, &s.DobleFactor, &s.Demo, &vigente, &renovar, &vista)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, anfitrion.ErrSinSesion
 	}
@@ -168,11 +177,11 @@ func (p *Plataforma) cerrarEnKeycloak(ctx context.Context, refresh string) {
 	resp.Body.Close()
 }
 
-// Limpiar cierra las sesiones vencidas hasta que ctx termine.
+// Limpiar cierra las sesiones vencidas y reinicia la Demo, hasta que ctx termine.
 func (p *Plataforma) Limpiar(ctx context.Context) {
 	for t := time.NewTicker(10 * time.Minute); ; {
-		if err := p.limpiarUna(ctx); err != nil && ctx.Err() == nil {
-			p.log.Error("limpiar sesiones", "error", err)
+		if err := errors.Join(p.limpiarUna(ctx), p.reiniciarDemoSiToca(ctx)); err != nil && ctx.Err() == nil {
+			p.log.Error("tareas periódicas", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -242,6 +251,9 @@ type respuestaYo struct {
 	// verificación, o "activo".
 	SuperAdmin string         `json:"super_admin"`
 	Empresas   []empresaBreve `json:"empresas"`
+	// Soporte son las empresas con un acceso de soporte abierto.
+	Soporte []empresaBreve `json:"soporte"`
+	Demo    bool           `json:"demo"`
 }
 
 type empresaBreve struct {
@@ -254,7 +266,7 @@ func (p *Plataforma) yo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	y := respuestaYo{ID: s.UsuarioID, Nombre: s.Nombre, Correo: s.Correo}
+	y := respuestaYo{ID: s.UsuarioID, Nombre: s.Nombre, Correo: s.Correo, Demo: s.Demo}
 	if s.SuperAdmin {
 		y.SuperAdmin = "falta_codigo"
 		if s.DobleFactor {
@@ -263,6 +275,11 @@ func (p *Plataforma) yo(w http.ResponseWriter, r *http.Request) error {
 	}
 	if y.Empresas, err = filas[empresaBreve](r.Context(), p.bd, `SELECT t.slug, t.nombre FROM plataforma.membresia m
 		JOIN plataforma.tenant t ON t.id = m.tenant_id WHERE m.usuario_id = $1 AND t.activa ORDER BY t.nombre`, s.UsuarioID); err != nil {
+		return err
+	}
+	if y.Soporte, err = filas[empresaBreve](r.Context(), p.bd, `SELECT DISTINCT t.slug, t.nombre FROM plataforma.soporte x
+		JOIN plataforma.tenant t ON t.id = x.tenant_id WHERE x.usuario_id = $1 AND x.hasta > now() AND $2 ORDER BY t.nombre`,
+		s.UsuarioID, s.SuperAdmin && s.DobleFactor); err != nil {
 		return err
 	}
 	return anfitrion.JSON(w, 200, y)

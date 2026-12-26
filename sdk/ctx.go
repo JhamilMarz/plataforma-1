@@ -106,16 +106,20 @@ type Cursor struct {
 }
 
 // Cursor lee ?despues= y ?limite= (50 por defecto, 100 como máximo).
-func (c *Ctx) Cursor() (Cursor, error) {
+func (c *Ctx) Cursor() (Cursor, error) { return LeerCursor(c.r) }
+
+// LeerCursor es Cursor fuera de un módulo. Uso del anfitrión.
+func LeerCursor(r *http.Request) (Cursor, error) {
+	q := r.URL.Query()
 	cur := Cursor{Limite: 50}
-	if v := c.Consulta("limite"); v != "" {
+	if v := q.Get("limite"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > 100 {
 			return cur, ErrSolicitud("El límite debe estar entre 1 y 100.")
 		}
 		cur.Limite = n
 	}
-	if v := c.Consulta("despues"); v != "" {
+	if v := q.Get("despues"); v != "" {
 		if !EsID(v) {
 			return cur, ErrSolicitud("El cursor no es válido.")
 		}

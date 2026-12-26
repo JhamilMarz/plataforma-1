@@ -112,7 +112,11 @@ func (p *Plataforma) retorno(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	if err := p.abrirSesion(ctx, w, usuario, superAdmin, slices.Contains(datos.AMR, "otp"), tok); err != nil {
+	dura := duracionUsuario
+	if superAdmin {
+		dura = duracionSuperAdmin
+	}
+	if err := p.abrirSesion(ctx, w, sesionNueva{usuario, slices.Contains(datos.AMR, "otp"), dura, tok}); err != nil {
 		return err
 	}
 	http.Redirect(w, r, i.Volver, http.StatusSeeOther)

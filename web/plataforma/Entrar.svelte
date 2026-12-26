@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Aviso, Boton } from '@plataforma/ui'
+  import { Aviso, Boton, comoError, crearApi } from '@plataforma/ui'
   import Tarjeta from './Tarjeta.svelte'
   import { api } from './api.ts'
 
@@ -17,15 +17,26 @@
     return `/auth/entrar${q.size ? `?${q}` : ''}`
   }
 
-  let google = $state(false)
+  let opciones = $state({ google: false, demo: false })
+  let error = $state(aviso ?? '')
   // Si falla, queda el ingreso con correo, que siempre está.
-  api.get<{ google: boolean }>('/opciones').then((o) => (google = o.google), () => {})
+  api.get<typeof opciones>('/opciones').then((o) => (opciones = o), () => {})
+
+  async function demo() {
+    try {
+      const { url } = await crearApi('/auth').post<{ url: string }>('/demo', {})
+      location.assign(url)
+    } catch (e) {
+      error = comoError(e).message
+    }
+  }
 </script>
 
 <Tarjeta titulo="Entrar">
-  {#if aviso}<Aviso tipo="error">{aviso}</Aviso>{/if}
+  {#if error}<Aviso tipo="error">{error}</Aviso>{/if}
   <Boton tono="principal" href={enlace('')}>Entrar con correo</Boton>
-  {#if google}<Boton href={enlace('google')}>Entrar con Google</Boton>{/if}
+  {#if opciones.google}<Boton href={enlace('google')}>Entrar con Google</Boton>{/if}
+  {#if opciones.demo}<Boton onclick={demo}>Probar la demo</Boton>{/if}
   <p>Las cuentas se crean por invitación.</p>
 </Tarjeta>
 

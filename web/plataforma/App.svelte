@@ -8,6 +8,7 @@
   import Inicio from './Inicio.svelte'
   import Invitacion from './Invitacion.svelte'
   import { api, salir, type Yo } from './api.ts'
+  import { leerUrl } from '../marco/rutas.ts'
   import { modulos } from './modulos.gen.ts'
 
   const paginas: Record<string, PaginaPropia> = {
@@ -45,9 +46,18 @@
   {:then quien}
     {#if quien && camino === '/'}
       <Inicio yo={quien} {navegar} />
+    {:else if quien && /^\/admin(\/|$)/.test(camino)}
+      {#await import('./admin/Admin.svelte') then { default: Admin }}
+        <Admin yo={quien} {camino} {navegar} />
+      {:catch}
+        <Aviso tipo="error">No se pudo abrir esta parte. Recarga la página.</Aviso>
+      {/await}
     {:else if quien}
       <Marco {modulos} {paginas} {camino} {navegar}>
         {#snippet cuenta()}
+          {#if quien.demo}<span>Demo: los datos se borran cada noche</span>{/if}
+          {#if quien.soporte.some((e) => e.slug === leerUrl(camino)?.empresa)}<span>Soporte, solo lectura</span>{/if}
+          {#if quien.super_admin === 'activo'}<a href="/admin">Administración</a>{/if}
           {#if quien.empresas.length > 1}<a href="/">Cambiar de empresa</a>{/if}
           <Boton onclick={salir}>Salir</Boton>
         {/snippet}

@@ -284,7 +284,7 @@ func TestDefensas(t *testing.T) {
 	if !strings.Contains(c, "HttpOnly") || !strings.Contains(c, "SameSite=Lax") || !strings.Contains(r.Header.Get("Location"), "code_challenge_method=S256") {
 		t.Errorf("ingreso mal protegido: %s", c)
 	}
-	for range 30 {
+	for range 120 {
 		r = pedir("GET", "/auth/entrar", "X-Forwarded-For", "10.9.9.9, 203.0.113.7")
 	}
 	if r.StatusCode != 200 && r.StatusCode != 303 {

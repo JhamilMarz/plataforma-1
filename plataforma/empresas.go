@@ -45,7 +45,7 @@ func (p *Plataforma) Resolver(r *http.Request, slug string) (anfitrion.Acceso, e
 		WHERE t.slug = $1 AND m.usuario_id = $2 AND t.activa`, slug, s.UsuarioID).
 		Scan(&a.Empresa.ID, &a.Empresa.Slug, &a.Empresa.Nombre, &modulos, &permisos, &administra)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return a, anfitrion.ErrSinAcceso
+		return p.resolverSoporte(r, slug, s, a)
 	}
 	if err != nil {
 		return a, err
@@ -58,14 +58,47 @@ func (p *Plataforma) Resolver(r *http.Request, slug string) (anfitrion.Acceso, e
 	}
 	if administra {
 		a.Permisos[permisoEquipo] = true
-		for _, m := range p.manifiestos {
-			for x := range m.Permisos {
-				if a.Modulos[m.ID] {
-					a.Permisos[x] = true
-				}
+		p.todosLosPermisos(a)
+	}
+	return a, nil
+}
+
+// todosLosPermisos agrega los de cada módulo activo.
+func (p *Plataforma) todosLosPermisos(a anfitrion.Acceso) {
+	for _, m := range p.manifiestos {
+		for x := range m.Permisos {
+			if a.Modulos[m.ID] {
+				a.Permisos[x] = true
 			}
 		}
 	}
+}
+
+// resolverSoporte deja ver, sin cambiar nada, a un super admin que abrió un
+// acceso temporal a esa empresa.
+func (p *Plataforma) resolverSoporte(r *http.Request, slug string, s *sesion, a anfitrion.Acceso) (anfitrion.Acceso, error) {
+	if !s.SuperAdmin || !s.DobleFactor {
+		return a, anfitrion.ErrSinAcceso
+	}
+	var modulos []string
+	err := p.bd.QueryRow(r.Context(), `
+		SELECT t.id::text, t.slug, t.nombre, ARRAY(SELECT modulo FROM plataforma.tenant_modulo m WHERE m.tenant_id = t.id)
+		FROM plataforma.tenant t WHERE t.slug = $1
+		  AND EXISTS (SELECT 1 FROM plataforma.soporte x WHERE x.tenant_id = t.id AND x.usuario_id = $2 AND x.hasta > now())`, slug, s.UsuarioID).
+		Scan(&a.Empresa.ID, &a.Empresa.Slug, &a.Empresa.Nombre, &modulos)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return a, anfitrion.ErrSinAcceso
+	}
+	if err != nil {
+		return a, err
+	}
+	if r.Method != http.MethodGet {
+		return a, errSoloLectura
+	}
+	for _, m := range modulos {
+		a.Modulos[m] = true
+	}
+	p.todosLosPermisos(a)
 	return a, nil
 }
 
@@ -77,13 +110,21 @@ type EmpresaNueva struct {
 	Administrador string   `json:"administrador"` // correo
 }
 
+const errNombreEmpresa = "Escribe un nombre de hasta 80 letras."
+
+func nombreEmpresa(v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	return v, v != "" && utf8.RuneCountInString(v) <= 80 && !strings.ContainsAny(v, "\r\n")
+}
+
 var reSlug = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // CrearEmpresa la registra e invita a su primer administrador, todo o nada.
 func (p *Plataforma) CrearEmpresa(ctx context.Context, quien *string, e EmpresaNueva) (id string, err error) {
 	campos := map[string]string{}
-	if e.Nombre = strings.TrimSpace(e.Nombre); e.Nombre == "" || utf8.RuneCountInString(e.Nombre) > 80 || strings.ContainsAny(e.Nombre, "\r\n") {
-		campos["nombre"] = "Escribe un nombre de hasta 80 letras."
+	var bien bool
+	if e.Nombre, bien = nombreEmpresa(e.Nombre); !bien {
+		campos["nombre"] = errNombreEmpresa
 	}
 	if !reSlug.MatchString(e.Slug) || len(e.Slug) < 2 || len(e.Slug) > 40 {
 		campos["slug"] = "Usa de 2 a 40 letras minúsculas, números y guiones, por ejemplo clinica-sur."

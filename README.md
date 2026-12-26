@@ -4,8 +4,8 @@ Base para varios negocios (consultorio, inventario, CRM...). Cada negocio es un
 módulo que se desarrolla y se prueba solo, sin login. Al integrarse recibe
 identidad, permisos y aislamiento por empresa.
 
-**Estado:** etapa 3 de 6. Hay login por invitación, empresas, roles y módulos por
-empresa. Faltan el panel del super admin y la puesta en producción, así que
+**Estado:** etapa 4 de 6. Hay login por invitación, empresas, roles, módulos por
+empresa, panel del super admin y Demo. Falta la puesta en producción, así que
 esto todavía no se debe publicar en internet.
 
 ## Probarlo
@@ -18,10 +18,13 @@ docker compose --profile plataforma up --build         # la plataforma, con logi
 El módulo abre en http://127.0.0.1:8080 y la plataforma en http://localhost:8080.
 Corre uno a la vez, porque comparten el puerto.
 
-Para entrar a la plataforma, crea una empresa e invítate a administrarla:
+Para entrar a la plataforma, invítate como super admin:
 ```sh
-docker compose run --rm plataforma empresa andina "Comercial Andina" tu@ejemplo.test productos
+docker compose run --rm plataforma super-admin tu@ejemplo.test
 ```
+Necesitas una aplicación de códigos en el teléfono, como Google Authenticator.
+Desde el panel creas empresas, enciendes módulos y activas la Demo.
+
 Los correos no salen a internet: llegan al buzón simulado, en
 http://localhost:8025. Google es opcional y se activa con [estos pasos](docs/google.md).
 
@@ -33,7 +36,7 @@ Necesitas Docker, Go 1.27, Node 22.12 o superior, y `make`. En Windows, usa WSL.
 ```sh
 make dev MOD=productos        # recarga las pantallas al guardar
 make plataforma               # la plataforma, en http://localhost:5173
-make empresa SLUG=andina NOMBRE="Comercial Andina" CORREO=tu@ejemplo.test
+make super-admin CORREO=tu@ejemplo.test
 make verificar MOD=productos  # prueba un módulo
 make verificar                # prueba todo, igual que en CI
 make ayuda                    # muestra los demás comandos

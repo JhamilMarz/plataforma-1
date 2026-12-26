@@ -31,3 +31,12 @@ export function leerUrl(camino: string): { empresa: string; modulo: string; ruta
   const m = /^\/t\/([^/]+)(?:\/m\/([^/]+)(\/.*)?|\/([^/]*))?$/.exec(camino)
   return m ? { empresa: m[1]!, modulo: m[2] ?? '', ruta: m[3] ?? '/', pagina: m[4] ?? '' } : null
 }
+
+/** Los enlaces internos cambian de pantalla sin recargar la página. */
+export function alPulsar(e: MouseEvent, navegar: (camino: string) => void) {
+  const a = (e.target as Element).closest('a')
+  if (!a || a.target || a.origin !== location.origin || a.pathname.startsWith('/auth/')) return
+  if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  navegar(a.pathname + a.search)
+}

@@ -12,6 +12,7 @@
     miembros: Miembro[]
     invitaciones: Invitacion[]
     roles: Rol[]
+    soporte: { id: string; persona: string; motivo: string; desde: string; hasta: string }[]
     modulos: { nombre: string; permisos: { id: string; texto: string }[] }[]
   }
 
@@ -38,6 +39,8 @@
   const nombres = (ids: string[]) => datos!.roles.filter((r) => ids.includes(r.id)).map((r) => r.nombre).join(', ')
   const opcionesRol = $derived(datos?.roles.map((r) => ({ id: r.id, texto: r.nombre })) ?? [])
   const fecha = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long' })
+
+  const hora = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' })
 
   async function guardar() {
     const v = abierta!
@@ -125,6 +128,16 @@
       </tr>
     {/each}
   </Tabla>
+
+  {#if datos.soporte.length > 0}
+    <h2>Accesos de soporte</h2>
+    <p>Quien administra la plataforma vio los datos de esta empresa, sin poder cambiarlos.</p>
+    <Tabla columnas={['Persona', 'Motivo', 'Desde', 'Hasta']} acciones={false}>
+      {#each datos.soporte as s (s.id)}
+        <tr><td>{s.persona}</td><td>{s.motivo}</td><td>{hora.format(new Date(s.desde))}</td><td>{hora.format(new Date(s.hasta))}</td></tr>
+      {/each}
+    </Tabla>
+  {/if}
 {/if}
 
 {#if abierta}
@@ -157,6 +170,7 @@
 <style>
   .cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e3); margin-block: var(--e5) var(--e3); }
   .cabecera:first-child { margin-top: 0; }
+  p { margin: 0 0 var(--e3); color: var(--texto-suave); }
   h2 { margin: var(--e5) 0 var(--e3); font-size: 1.125rem; }
   .cabecera h2 { margin: 0; }
 </style>

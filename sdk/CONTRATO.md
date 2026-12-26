@@ -62,6 +62,7 @@ SELECT sdk.aislar('productos.producto');
 - Las consultas no filtran por empresa ni la escriben: PostgreSQL lo hace.
 
 ## Rutas y handlers
+Una ruta `Get` nunca cambia datos, porque el acceso de soporte solo permite `Get`.
 ```go
 func Rutas(r sdk.Router) {                       // Get, Post, Put, Delete
 	r.Get("/", "productos.ver", listar)

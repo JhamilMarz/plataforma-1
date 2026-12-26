@@ -54,6 +54,16 @@ type respuestaEquipo struct {
 	Invitaciones []pendiente      `json:"invitaciones"`
 	Roles        []rol            `json:"roles"`
 	Modulos      []moduloPermisos `json:"modulos"`
+	Soporte      []accesoSoporte  `json:"soporte"`
+}
+
+// accesoSoporte muestra a la empresa quién vio sus datos y por qué.
+type accesoSoporte struct {
+	ID      string    `json:"id"`
+	Persona string    `json:"persona"`
+	Motivo  string    `json:"motivo"`
+	Desde   time.Time `json:"desde"`
+	Hasta   time.Time `json:"hasta"`
 }
 
 func (p *Plataforma) rutasEquipo(poner func(string, func(http.ResponseWriter, *http.Request) error)) {
@@ -114,6 +124,10 @@ func (p *Plataforma) verEquipo(w http.ResponseWriter, r *http.Request, a anfitri
 	if e.Roles, err = filas[rol](ctx, p.bd, `
 		SELECT id::text, nombre, administra, ARRAY(SELECT permiso FROM plataforma.rol_permiso rp WHERE rp.tenant_id = r.tenant_id AND rp.rol_id = r.id ORDER BY 1)
 		FROM plataforma.rol r WHERE tenant_id = $1 ORDER BY administra DESC, nombre`, t); err != nil {
+		return err
+	}
+	if e.Soporte, err = filas[accesoSoporte](ctx, p.bd, `SELECT x.id::text, u.nombre, x.motivo, x.desde, x.hasta
+		FROM plataforma.soporte x JOIN plataforma.usuario u ON u.id = x.usuario_id WHERE x.tenant_id = $1 ORDER BY x.id DESC LIMIT 20`, t); err != nil {
 		return err
 	}
 	e.Modulos = []moduloPermisos{}

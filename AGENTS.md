@@ -13,7 +13,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `sdk/conformidad/` | Pruebas que todo módulo debe pasar |
 | `modulos/_plantilla/` | Punto de partida de un módulo |
 | `modulos/productos/` | Módulo de prueba y ejemplo completo |
-| `plataforma/` | Login, sesiones, empresas, equipos y roles. Los módulos no la importan |
+| `plataforma/` | Login, empresas, equipos, panel del super admin y Demo. Los módulos no la importan |
 | `plataforma/keycloak/` | Toda la configuración de Keycloak, que `preparar` aplica |
 | `cmd/plataforma/` | El programa que se despliega |
 | `web/plataforma/` | Pantallas de la plataforma |
@@ -22,8 +22,6 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `web/marco/` | Menú y navegación comunes |
 | `web/estilos/tokens.css` | Colores, espacios y tipografía de todo el sistema |
 | `docs/decisiones/` | Por qué se eligió cada cosa |
-
-El panel del super admin todavía no existe: las empresas se crean con `make empresa`.
 
 ## Comandos
 | Comando | Para qué |
