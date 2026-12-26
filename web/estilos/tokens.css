@@ -1,0 +1,27 @@
+/* Colores, espacios y tipografía de toda la plataforma. Para cambiar el color
+   de los botones principales, edita --acento. */
+:root {
+  color-scheme: light dark;
+
+  --acento: light-dark(#1d6b57, #6fc7ad);
+  --acento-fuerte: light-dark(#145041, #93d9c4);
+  --sobre-acento: light-dark(#ffffff, #0d2019);
+  --peligro: light-dark(#b3261e, #f2a29b);
+  --sobre-peligro: light-dark(#ffffff, #3b0a07);
+
+  --fondo: light-dark(#f6f7f5, #141816);
+  --superficie: light-dark(#ffffff, #1c211f);
+  --borde: light-dark(#d9ddd9, #343b38);
+  --borde-control: light-dark(#7d8782, #7a8580);
+  --texto: light-dark(#1b211e, #e8ece9);
+  --texto-suave: light-dark(#56605b, #a5afaa);
+
+  --letra: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --e1: 0.25rem;
+  --e2: 0.5rem;
+  --e3: 0.75rem;
+  --e4: 1rem;
+  --e5: 1.5rem;
+  --e6: 2.5rem;
+  --radio: 6px;
+}

@@ -1,0 +1,178 @@
+package sdk
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"regexp"
+	"strconv"
+)
+
+// Empresa es el tenant actual.
+type Empresa struct {
+	ID     string `json:"id"`
+	Slug   string `json:"slug"`
+	Nombre string `json:"nombre"`
+}
+
+// Usuario es quien hace la petición. El ID es propio de la plataforma y no
+// cambia aunque cambie el proveedor de identidad.
+type Usuario struct {
+	ID     string `json:"id"`
+	Nombre string `json:"nombre"`
+}
+
+// Ctx es una petición que ya pasó los controles de acceso.
+type Ctx struct {
+	r         *http.Request
+	w         http.ResponseWriter
+	bd        Conexion
+	modulo    string
+	empresa   Empresa
+	usuario   Usuario
+	permisos  map[string]bool
+	respuesta *respuesta
+}
+
+type respuesta struct {
+	estado int
+	cuerpo []byte
+}
+
+// Contexto se cancela si la persona se va o se agota el tiempo.
+func (c *Ctx) Contexto() context.Context { return c.r.Context() }
+
+// Empresa devuelve la empresa actual.
+func (c *Ctx) Empresa() Empresa { return c.empresa }
+
+// Usuario devuelve quién hace la petición.
+func (c *Ctx) Usuario() Usuario { return c.usuario }
+
+// Puede comprueba un permiso adicional al que ya exige la ruta.
+func (c *Ctx) Puede(permiso string) bool { return c.permisos[permiso] }
+
+// Tx abre una transacción limitada a la empresa actual. Si f devuelve un
+// error, se deshacen todos los cambios.
+func (c *Ctx) Tx(f func(tx Tx) error) error {
+	return EnTx(c.r.Context(), c.bd, c.modulo, c.empresa, c.usuario, f)
+}
+
+const maxCuerpo = 1 << 20
+
+// Leer decodifica el cuerpo JSON en dest y rechaza campos desconocidos.
+func (c *Ctx) Leer(dest any) error {
+	d := json.NewDecoder(http.MaxBytesReader(c.w, c.r.Body, maxCuerpo))
+	d.DisallowUnknownFields()
+	if err := d.Decode(dest); err != nil {
+		return ErrSolicitud("El cuerpo no es un JSON válido para esta operación.")
+	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) {
+		return ErrSolicitud("El cuerpo debe tener un solo valor JSON.")
+	}
+	return nil
+}
+
+var reUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// ParamID devuelve un identificador de la ruta, por ejemplo "id" en "/{id}".
+// Si no es un UUID devuelve ErrNoEncontrado.
+func (c *Ctx) ParamID(nombre string) (string, error) {
+	v := c.r.PathValue(nombre)
+	if !reUUID.MatchString(v) {
+		return "", ErrNoEncontrado()
+	}
+	return v, nil
+}
+
+// Param devuelve un segmento de la ruta sin validar.
+func (c *Ctx) Param(nombre string) string { return c.r.PathValue(nombre) }
+
+// Consulta devuelve un parámetro de la URL (?q=...), o "" si no está.
+func (c *Ctx) Consulta(nombre string) string { return c.r.URL.Query().Get(nombre) }
+
+// Cursor indica qué página pide la persona.
+type Cursor struct {
+	// Despues es el ID del último elemento visto, o nil en la primera página.
+	Despues *string
+	Limite  int
+}
+
+// Cursor lee ?despues= y ?limite= (50 por defecto, 100 como máximo).
+func (c *Ctx) Cursor() (Cursor, error) {
+	cur := Cursor{Limite: 50}
+	if v := c.Consulta("limite"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 100 {
+			return cur, ErrSolicitud("El límite debe estar entre 1 y 100.")
+		}
+		cur.Limite = n
+	}
+	if v := c.Consulta("despues"); v != "" {
+		if !reUUID.MatchString(v) {
+			return cur, ErrSolicitud("El cursor no es válido.")
+		}
+		cur.Despues = &v
+	}
+	return cur, nil
+}
+
+// Pagina es la respuesta de toda lista.
+type Pagina[T any] struct {
+	Items []T `json:"items"`
+	// Siguiente va en ?despues= para pedir la próxima página; null si no hay.
+	Siguiente *string `json:"siguiente"`
+}
+
+// NuevaPagina arma la respuesta. La consulta debe pedir cur.Limite+1 filas,
+// para saber si hay otra página.
+func NuevaPagina[T any](items []T, cur Cursor, id func(T) string) Pagina[T] {
+	p := Pagina[T]{Items: items}
+	if len(items) > cur.Limite {
+		p.Items = items[:cur.Limite]
+		ultimo := id(p.Items[cur.Limite-1])
+		p.Siguiente = &ultimo
+	}
+	return p
+}
+
+// JSON prepara la respuesta. Se envía cuando el handler termina sin error,
+// así que se puede llamar dentro de Tx.
+func (c *Ctx) JSON(estado int, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	c.respuesta = &respuesta{estado, b}
+	return nil
+}
+
+// Vacio prepara una respuesta 204 sin cuerpo.
+func (c *Ctx) Vacio() error {
+	c.respuesta = &respuesta{estado: http.StatusNoContent}
+	return nil
+}
+
+// Peticion reúne lo que el anfitrión resolvió antes de llamar al módulo.
+type Peticion struct {
+	W        http.ResponseWriter
+	R        *http.Request
+	BD       Conexion
+	Modulo   string
+	Empresa  Empresa
+	Usuario  Usuario
+	Permisos map[string]bool
+}
+
+// Atender ejecuta un handler y devuelve su respuesta. Uso del anfitrión.
+func Atender(p Peticion, h Handler) (estado int, cuerpo []byte, err error) {
+	c := &Ctx{r: p.R, w: p.W, bd: p.BD, modulo: p.Modulo, empresa: p.Empresa, usuario: p.Usuario, permisos: p.Permisos}
+	if err := h(c); err != nil {
+		return 0, nil, err
+	}
+	if c.respuesta == nil {
+		return 0, nil, errors.New("el handler terminó sin responder: usa c.JSON o c.Vacio")
+	}
+	return c.respuesta.estado, c.respuesta.cuerpo, nil
+}

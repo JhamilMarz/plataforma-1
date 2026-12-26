@@ -1,0 +1,45 @@
+# Desarrollo y pruebas. Producción tendrá su propio archivo (etapa 5).
+name: plataforma
+
+services:
+  bd:
+    image: postgres:18-alpine
+    environment:
+      ENTORNO: ${ENTORNO:?copia .env.example a .env}
+      POSTGRES_PASSWORD: ${BD_SUPERUSUARIO_CLAVE:?}
+      BD_MIGRADOR_CLAVE: ${BD_MIGRADOR_CLAVE:?}
+      BD_APP_CLAVE: ${BD_APP_CLAVE:?}
+    ports: ["127.0.0.1:${BD_PUERTO:?}:5432"]
+    volumes:
+      - bd:/var/lib/postgresql
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Por TCP: el servidor temporal de la primera carga solo escucha en el socket.
+      test: pg_isready -h 127.0.0.1 -U postgres -d plataforma
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  # Un módulo solo, sin instalar Go ni Node:
+  #   docker compose --profile modulo up --build
+  modulo:
+    profiles: [modulo]
+    build:
+      context: .
+      dockerfile: infra/modulo.Dockerfile
+      args: { MOD: "${MOD:-productos}" }
+    depends_on: { bd: { condition: service_healthy } }
+    environment:
+      ENTORNO: ${ENTORNO:?}
+      BD_MIGRADOR_URL: postgres://plataforma_migrador:${BD_MIGRADOR_CLAVE:?}@bd:5432/plataforma
+      BD_APP_URL: postgres://plataforma_app:${BD_APP_CLAVE:?}@bd:5432/plataforma
+      DEVKIT_DIRECCION: 0.0.0.0:8080
+      DEVKIT_EN_DOCKER: "si"
+      DEVKIT_WEB: /web
+    ports: ["127.0.0.1:8080:8080"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  bd:
