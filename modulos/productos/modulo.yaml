@@ -1,0 +1,18 @@
+id: productos
+nombre: Productos
+version: 0.1.0
+sdk: 1
+permisos:
+  productos.ver: Ver productos
+  productos.editar: Crear y modificar productos
+  productos.eliminar: Eliminar productos
+roles_sugeridos:
+  Consulta: [productos.ver]
+  Encargado: [productos.ver, productos.editar, productos.eliminar]
+menu:
+  - texto: Productos
+    ruta: /
+    permiso: productos.ver
+tablas:
+  - nombre: producto
+    datos_sensibles: false

@@ -1,0 +1,56 @@
+# Plataforma
+
+Base para varios negocios. Cada negocio es un módulo: una carpeta en `modulos/`
+que se desarrolla sola y recibe identidad, permisos y aislamiento por empresa
+al integrarse. El código, los comentarios y los textos van en español.
+
+## Mapa
+| Carpeta | Qué contiene |
+|---|---|
+| `sdk/` | Contrato: lo único que un módulo puede importar. Guía en `sdk/CONTRATO.md` |
+| `sdk/anfitrion/` | Controles de acceso, migraciones y traslado de empresas |
+| `sdk/devkit/` | Identidad simulada para el modo aislado |
+| `sdk/conformidad/` | Pruebas que todo módulo debe pasar |
+| `modulos/_plantilla/` | Punto de partida de un módulo |
+| `modulos/productos/` | Módulo de prueba y ejemplo completo |
+| `web/ui/` | Componentes que usan las pantallas (`@plataforma/ui`) |
+| `web/marco/` | Menú y navegación comunes |
+| `web/estilos/tokens.css` | Colores, espacios y tipografía de todo el sistema |
+| `docs/decisiones/` | Por qué se eligió cada cosa |
+
+El login real, las empresas y el panel del super admin todavía no existen.
+
+## Comandos
+| Comando | Para qué |
+|---|---|
+| `make dev MOD=productos` | Abrir un módulo solo en http://127.0.0.1:5173 |
+| `make verificar MOD=productos` | Probar un módulo mientras lo cambias |
+| `make verificar` | Probar todo, igual que en CI. Úsalo antes de un pull request |
+| `make nuevo MOD=dental` | Crear un módulo desde la plantilla |
+| `make tipos MOD=productos` | Regenerar `ui/tipos.gen.ts` al cambiar `dominio/` |
+
+Para una prueba suelta: `go test ./modulos/productos -run TestCicloDeVida`.
+Necesita la base de pruebas, que se levanta con `make bd-pruebas`.
+
+## Crear o cambiar un módulo
+1. Lee `sdk/CONTRATO.md` y el `MODULO.md` del módulo. No hace falta leer el
+   código de la plataforma ni de otros módulos.
+2. Cambia solo archivos dentro de `modulos/<id>/`.
+3. Si cambia una regla del negocio, actualiza `MODULO.md` y agrega su prueba.
+4. Termina cuando `make verificar MOD=<id>` pase sin fallos.
+
+Si el contrato no alcanza, no lo rodees: explica qué falta y para qué. Se agrega
+al SDK solo cuando un módulo real lo necesita.
+
+## Reglas que no se rompen
+- Un módulo no maneja login, cookies, tokens, roles ni variables de entorno.
+- Un módulo no importa otro módulo ni lee sus tablas.
+- Toda tabla lleva `tenant_id` y se aísla con `sdk.aislar`. Toda ruta exige un
+  permiso de `modulo.yaml`.
+- Una migración ya integrada no se edita: se agrega otra.
+- No se debilita ni se omite una prueba para que pase.
+- Los registros y la auditoría no llevan datos personales.
+- El repositorio es público: ningún secreto ni dato real entra en él. `.env.example` y `.env.test` solo tienen
+  valores ficticios.
+- Los colores se cambian en `web/estilos/tokens.css`, nunca en una pantalla.
+- Un pull request se integra solo con el CI en verde.

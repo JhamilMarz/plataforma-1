@@ -1,0 +1,18 @@
+id: plantilla
+nombre: Plantilla
+version: 0.1.0
+sdk: 1
+permisos:
+  plantilla.ver: Ver elementos
+  plantilla.editar: Crear elementos
+roles_sugeridos:
+  Consulta: [plantilla.ver]
+  Encargado: [plantilla.ver, plantilla.editar]
+menu:
+  - texto: Plantilla
+    ruta: /
+    permiso: plantilla.ver
+tablas:
+  # Una tabla va después de las que referencia.
+  - nombre: elemento
+    datos_sensibles: false
