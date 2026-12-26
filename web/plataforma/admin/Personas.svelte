@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { Aviso, Boton, Campo, Confirmar } from '@plataforma/ui'
-  import Tabla from '../Tabla.svelte'
+  import { Avatar, Aviso, Boton, Buscador, Cabecera, Confirmar, Estado, Menu, Tabla } from '@plataforma/ui'
   import { api } from '../api.ts'
   import { crearLista } from './lista.svelte.ts'
 
@@ -24,18 +23,20 @@
   }
 </script>
 
-<h1>Personas</h1>
-<div class="busqueda"><Campo etiqueta="Buscar por nombre o correo" type="search" bind:valor={q} /></div>
+<Cabecera titulo="Personas" />
+<Buscador etiqueta="Buscar por nombre o correo" bind:valor={q} />
 {#if lista.error}<Aviso tipo="error">{lista.error}</Aviso>{/if}
 {#if lista.items.length > 0}
   <Tabla columnas={['Nombre', 'Correo', 'Empresas', 'Estado']}>
     {#each lista.items as p (p.id)}
       <tr>
-        <td>{p.nombre}</td>
+        <td><span class="persona"><Avatar nombre={p.nombre} />{p.nombre}</span></td>
         <td>{p.correo}</td>
         <td>{p.super_admin ? 'Super admin' : ''}{p.super_admin && p.empresas.length ? ', ' : ''}{p.empresas.join(', ')}</td>
-        <td>{p.activo ? 'Encendida' : 'Apagada'}</td>
-        <td><Boton aria-label="{p.activo ? 'Apagar' : 'Encender'} la cuenta de {p.nombre}" onclick={() => (porCambiar = p)}>{p.activo ? 'Apagar' : 'Encender'}</Boton></td>
+        <td class="fin"><Estado tipo={p.activo ? 'bien' : 'inactivo'}>{p.activo ? 'Encendida' : 'Apagada'}</Estado></td>
+        <td>
+          <Menu etiqueta="Acciones de {p.nombre}" opciones={[{ texto: p.activo ? 'Apagar cuenta' : 'Encender cuenta', peligro: p.activo, alElegir: () => (porCambiar = p) }]} />
+        </td>
       </tr>
     {/each}
   </Tabla>
@@ -59,5 +60,5 @@
 {/if}
 
 <style>
-  .busqueda { max-width: 24rem; margin-block: var(--e4); }
+  .persona { display: flex; align-items: center; gap: var(--e3); }
 </style>

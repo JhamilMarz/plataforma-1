@@ -71,7 +71,7 @@
 <style>
   .barra {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--e2) var(--e5);
-    padding: var(--e2) var(--e5); background: var(--texto); color: var(--fondo); font-size: 0.875rem;
+    padding: var(--e2) var(--e5); background: var(--menu-fuerte); color: var(--sobre-menu); font-size: 0.875rem;
   }
   label { display: flex; align-items: center; gap: var(--e2); }
   select { background: var(--superficie); color: var(--texto); border: 0; border-radius: var(--radio); padding: var(--e1) var(--e2); }

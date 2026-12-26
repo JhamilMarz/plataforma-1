@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { Aviso, Boton } from '@plataforma/ui'
-  import Tabla from '../Tabla.svelte'
+  import { Aviso, Boton, Cabecera, Tabla } from '@plataforma/ui'
   import { crearLista } from './lista.svelte.ts'
 
   interface Actividad { id: string; creado_en: string; accion: string; persona: string; empresa: string; detalle: string }
@@ -31,16 +30,16 @@
   }
 </script>
 
-<h1>Actividad</h1>
+<Cabecera titulo="Actividad" />
 {#if lista.error}<Aviso tipo="error">{lista.error}</Aviso>{/if}
 {#if lista.items.length > 0}
-  <Tabla columnas={['Cuándo', 'Quién', 'Qué hizo', 'Empresa']} acciones={false}>
+  <Tabla columnas={['Qué hizo', 'Quién', 'Empresa', 'Cuándo']} acciones={false}>
     {#each lista.items as a (a.id)}
       <tr>
-        <td>{fecha.format(new Date(a.creado_en))}</td>
-        <td>{a.persona || 'Terminal del servidor'}</td>
         <td>{textos[a.accion] ?? a.accion}{a.detalle ? `: ${a.detalle}` : ''}</td>
+        <td>{a.persona || 'Terminal del servidor'}</td>
         <td>{a.empresa}</td>
+        <td>{fecha.format(new Date(a.creado_en))}</td>
       </tr>
     {/each}
   </Tabla>
@@ -48,7 +47,3 @@
 {#if lista.siguiente}
   <p><Boton disabled={lista.cargando} onclick={() => lista.cargar({}, lista.siguiente)}>Ver más</Boton></p>
 {/if}
-
-<style>
-  h1 { margin-bottom: var(--e4); }
-</style>

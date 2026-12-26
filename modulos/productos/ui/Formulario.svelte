@@ -1,6 +1,6 @@
 <!-- Crea un producto en /nuevo o lo modifica en /:id. -->
 <script lang="ts">
-  import { Aviso, Boton, Campo, ErrorApi, comoError, type ContextoModulo } from '@plataforma/ui'
+  import { Aviso, Boton, Cabecera, Campo, ErrorApi, comoError, type ContextoModulo } from '@plataforma/ui'
   import type { DatosProducto, Producto } from './tipos.gen.ts'
 
   let { m }: { m: ContextoModulo } = $props()
@@ -40,7 +40,7 @@
   }
 </script>
 
-<h1>{id ? 'Modificar producto' : 'Nuevo producto'}</h1>
+<Cabecera titulo={id ? 'Modificar producto' : 'Nuevo producto'} />
 
 {#if error}<Aviso tipo="error">{error.message}</Aviso>{/if}
 {#if listo}
@@ -56,7 +56,6 @@
 {/if}
 
 <style>
-  h1 { margin-bottom: var(--e4); }
-  form { display: grid; gap: var(--e4); max-width: 28rem; margin-top: var(--e4); }
+  form { display: grid; gap: var(--e4); max-width: 28rem; }
   div { display: flex; gap: var(--e2); }
 </style>

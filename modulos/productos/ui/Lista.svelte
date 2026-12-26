@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Aviso, Boton, Campo, Confirmar, comoError, type ContextoModulo, type Pagina } from '@plataforma/ui'
+  import { Aviso, Boton, Buscador, Cabecera, Confirmar, Menu, Tabla, comoError, type ContextoModulo, type Pagina } from '@plataforma/ui'
   import type { Producto } from './tipos.gen.ts'
 
   let { m }: { m: ContextoModulo } = $props()
@@ -43,48 +43,26 @@
   }
 </script>
 
-<div class="cabecera">
-  <h1>Productos</h1>
-  {#if m.puede('productos.editar')}
-    <Boton tono="principal" href={m.enlace('/nuevo')}>Nuevo producto</Boton>
-  {/if}
-</div>
-
-<div class="busqueda">
-  <Campo etiqueta="Buscar por nombre o SKU" type="search" bind:valor={busca} />
-</div>
+<Cabecera titulo="Productos" accion={m.puede('productos.editar') ? { texto: 'Nuevo producto', href: m.enlace('/nuevo') } : undefined} />
+<Buscador etiqueta="Buscar por nombre o SKU" bind:valor={busca} />
 
 {#if error}
   <Aviso tipo="error">{error}</Aviso>
 {:else if productos.length > 0}
-  <div class="tabla">
-    <table>
-      <thead>
-        <tr>
-          <th scope="col">SKU</th>
-          <th scope="col">Nombre</th>
-          <th scope="col" class="numero">Precio</th>
-          {#if m.puede('productos.eliminar')}<th scope="col"><span class="oculto">Acciones</span></th>{/if}
-        </tr>
-      </thead>
-      <tbody>
-        {#each productos as p (p.id)}
-          <tr>
-            <td class="sku">{p.sku}</td>
-            <td>
-              {#if m.puede('productos.editar')}<a href={m.enlace(`/${p.id}`)}>{p.nombre}</a>{:else}{p.nombre}{/if}
-            </td>
-            <td class="numero">{p.precio}</td>
-            {#if m.puede('productos.eliminar')}
-              <td class="acciones"><Boton onclick={() => (porEliminar = p)} aria-label="Eliminar {p.nombre}">Eliminar</Boton></td>
-            {/if}
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </div>
+  <Tabla columnas={['Nombre', 'SKU', { texto: 'Precio', numero: true }]} acciones={m.puede('productos.eliminar')}>
+    {#each productos as p (p.id)}
+      <tr>
+        <td>{#if m.puede('productos.editar')}<a href={m.enlace(`/${p.id}`)}>{p.nombre}</a>{:else}{p.nombre}{/if}</td>
+        <td>{p.sku}</td>
+        <td class="numero fin">{p.precio}</td>
+        {#if m.puede('productos.eliminar')}
+          <td><Menu etiqueta="Acciones de {p.nombre}" opciones={[{ texto: 'Eliminar', peligro: true, alElegir: () => (porEliminar = p) }]} /></td>
+        {/if}
+      </tr>
+    {/each}
+  </Tabla>
   {#if siguiente}
-    <Boton onclick={() => cargar(siguiente)} disabled={cargando}>Ver más</Boton>
+    <p><Boton onclick={() => cargar(siguiente)} disabled={cargando}>Ver más</Boton></p>
   {/if}
 {:else if !cargando}
   <Aviso>
@@ -101,19 +79,3 @@
     alCerrar={() => (porEliminar = null)}
   />
 {/if}
-
-<style>
-  .cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e3); }
-  .busqueda { max-width: 24rem; margin-block: var(--e4); }
-  .tabla { overflow-x: auto; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); margin-bottom: var(--e4); }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { padding: var(--e2) var(--e4); text-align: left; }
-  th { font-size: 0.875rem; color: var(--texto-suave); font-weight: 550; }
-  tbody tr { border-top: 1px solid var(--borde); }
-  td { overflow-wrap: break-word; }
-  .sku, .numero { white-space: nowrap; }
-  .numero { text-align: right; font-variant-numeric: tabular-nums; }
-  .acciones { text-align: right; }
-  @media (max-width: 32rem) { th, td { padding-inline: var(--e2); } }
-  .oculto { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-</style>

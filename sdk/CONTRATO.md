@@ -178,6 +178,15 @@ Componentes de `@plataforma/ui`:
 - `<Campo etiqueta="Nombre" bind:valor={x} error={...} ayuda="..." />`.
 - `<Aviso tipo="info|error">`.
 - `<Confirmar titulo detalle accion alConfirmar alCerrar />`, antes de borrar.
+- `<Cabecera titulo="Productos" accion={{ texto: 'Nuevo producto', href }} />`,
+  al inicio de cada pantalla. `accion` lleva `href` u `onclick`.
+- `<Buscador etiqueta="Buscar por nombre" bind:valor={q} />`, uno por pantalla.
+- `<Tabla columnas={['Nombre', { texto: 'Precio', numero: true }]}>` con sus
+  `<tr>`. En el celular cada fila pasa a dos líneas: pon primero lo que
+  identifica la fila y marca con `class="fin"` el dato que va a la derecha.
+- `<Menu etiqueta="Acciones de X" opciones={[{ texto, alElegir, peligro }]} />`,
+  en la última columna. Sin acciones, `<Tabla acciones={false}>`.
+- `<Estado tipo="bien|alerta|inactivo">`, `<Avatar nombre>` e `<Icono nombre>`.
 
 `comoError(e)` da `.message` para mostrar y `.campos` para el formulario. Usa las
 variables de `web/estilos/tokens.css`. No se permiten colores escritos a mano,

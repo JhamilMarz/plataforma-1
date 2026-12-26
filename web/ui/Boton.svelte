@@ -16,7 +16,7 @@
 <style>
   a, button {
     display: inline-flex; align-items: center; justify-content: center;
-    min-height: 2.5rem; padding: 0 var(--e4);
+    min-height: var(--control); padding: 0 var(--e4);
     border: 1px solid var(--borde-control); border-radius: var(--radio);
     background: var(--superficie); color: var(--texto);
     font-weight: 550; text-decoration: none; white-space: nowrap; cursor: pointer;

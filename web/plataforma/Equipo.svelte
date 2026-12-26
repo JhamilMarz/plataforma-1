@@ -1,8 +1,7 @@
 <!-- El equipo de una empresa: personas, invitaciones pendientes y roles. -->
 <script lang="ts">
-  import { Aviso, Boton, Campo, Confirmar, comoError, type Api } from '@plataforma/ui'
+  import { Avatar, Aviso, Cabecera, Campo, Confirmar, Menu, Tabla, comoError, type Api } from '@plataforma/ui'
   import Opciones from './Opciones.svelte'
-  import Tabla from './Tabla.svelte'
   import Ventana from './Ventana.svelte'
 
   interface Miembro { id: string; nombre: string; correo: string; roles: string[] }
@@ -19,6 +18,13 @@
   let { api, usuario }: { api: Api; usuario: { id: string } } = $props()
 
   let datos = $state<Datos>()
+  let vista = $state<'personas' | 'invitaciones' | 'roles' | 'soporte'>('personas')
+  const vistas = $derived([
+    { id: 'personas', texto: 'Personas', cuantas: datos?.miembros.length },
+    { id: 'invitaciones', texto: 'Invitaciones', cuantas: datos?.invitaciones.length },
+    { id: 'roles', texto: 'Roles', cuantas: datos?.roles.length },
+    ...(datos?.soporte.length ? [{ id: 'soporte', texto: 'Soporte', cuantas: datos.soporte.length } as const] : []),
+  ] as const)
   let error = $state('')
   type Abierta =
     | { tipo: 'invitar'; correo: string; roles: string[] }
@@ -65,72 +71,77 @@
 
 {#if error}<Aviso tipo="error">{error}</Aviso>{/if}
 {#if datos}
-  <div class="cabecera">
-    <h1>Equipo</h1>
-    <Boton tono="principal" onclick={() => (abierta = { tipo: 'invitar', correo: '', roles: [] })}>Invitar persona</Boton>
-  </div>
-  <Tabla columnas={['Nombre', 'Correo', 'Roles']}>
-    {#each datos.miembros as p (p.id)}
-      <tr>
-        <td>{p.nombre}</td>
-        <td>{p.correo}</td>
-        <td>{nombres(p.roles)}</td>
-        <td>
-          <Boton aria-label="Cambiar roles de {p.nombre}" onclick={() => (abierta = { tipo: 'miembro', miembro: p, roles: [...p.roles] })}>Cambiar roles</Boton>
-          <Boton aria-label="Quitar a {p.nombre}" onclick={() => (porQuitar = {
-            titulo: '¿Quitar a esta persona?', detalle: `${p.nombre} dejará de entrar a esta empresa. Lo que registró se conserva.`,
-            accion: 'Quitar', ruta: `/miembros/${p.id}` })}>Quitar</Boton>
-        </td>
-      </tr>
+  <Cabecera titulo="Equipo" accion={vista === 'roles'
+    ? { texto: 'Nuevo rol', onclick: () => (abierta = { tipo: 'rol', id: '', nombre: '', permisos: [] }) }
+    : { texto: 'Invitar persona', onclick: () => (abierta = { tipo: 'invitar', correo: '', roles: [] }) }} />
+  <div class="vistas" role="group" aria-label="Ver">
+    {#each vistas as v (v.id)}
+      <button type="button" aria-pressed={vista === v.id} onclick={() => (vista = v.id)}>{v.texto} <span>{v.cuantas}</span></button>
     {/each}
-  </Tabla>
+  </div>
 
-  {#if datos.invitaciones.length > 0}
-    <h2>Invitaciones pendientes</h2>
-    <Tabla columnas={['Correo', 'Roles', 'Vence']}>
-      {#each datos.invitaciones as i (i.id)}
+  {#if vista === 'personas'}
+    <Tabla columnas={['Nombre', 'Correo', 'Roles']}>
+      {#each datos.miembros as p (p.id)}
         <tr>
-          <td>{i.correo}</td>
-          <td>{nombres(i.roles)}</td>
-          <td>{fecha.format(new Date(i.vence_en))}</td>
+          <td><span class="persona"><Avatar nombre={p.nombre} />{p.nombre}</span></td>
+          <td>{p.correo}</td>
+          <td>{nombres(p.roles)}</td>
           <td>
-            <Boton aria-label="Anular la invitación a {i.correo}" onclick={() => (porQuitar = {
-              titulo: '¿Anular esta invitación?', detalle: `El enlace que recibió ${i.correo} dejará de funcionar.`,
-              accion: 'Anular', ruta: `/invitaciones/${i.id}` })}>Anular</Boton>
+            <Menu etiqueta="Acciones de {p.nombre}" opciones={[
+              { texto: 'Cambiar roles', alElegir: () => (abierta = { tipo: 'miembro', miembro: p, roles: [...p.roles] }) },
+              { texto: 'Quitar del equipo', peligro: true, alElegir: () => (porQuitar = {
+                titulo: '¿Quitar a esta persona?', detalle: `${p.nombre} dejará de entrar a esta empresa. Lo que registró se conserva.`,
+                accion: 'Quitar', ruta: `/miembros/${p.id}` }) },
+            ]} />
           </td>
         </tr>
       {/each}
     </Tabla>
-  {/if}
-
-  <div class="cabecera">
-    <h2>Roles</h2>
-    <Boton onclick={() => (abierta = { tipo: 'rol', id: '', nombre: '', permisos: [] })}>Nuevo rol</Boton>
-  </div>
-  <Tabla columnas={['Rol', 'Permisos']}>
-    {#each datos.roles as r (r.id)}
-      <tr>
-        <td>{r.nombre}</td>
-        <td>
-          {#if r.administra}Todo, y administra el equipo{:else}
-            {datos.modulos.flatMap((m) => m.permisos).filter((p) => r.permisos.includes(p.id)).map((p) => p.texto).join(', ')}
-          {/if}
-        </td>
-        <td>
-          {#if !r.administra}
-            <Boton aria-label="Modificar {r.nombre}" onclick={() => (abierta = { tipo: 'rol', id: r.id, nombre: r.nombre,
-              permisos: datos!.modulos.flatMap((m) => m.permisos.map((p) => p.id)).filter((p) => r.permisos.includes(p)) })}>Modificar</Boton>
-            <Boton aria-label="Eliminar {r.nombre}" onclick={() => (porQuitar = {
-              titulo: '¿Eliminar este rol?', detalle: `«${r.nombre}» dejará de existir en esta empresa.`,
-              accion: 'Eliminar', ruta: `/roles/${r.id}` })}>Eliminar</Boton>
-          {/if}
-        </td>
-      </tr>
-    {/each}
-  </Tabla>
-
-  {#if datos.soporte.length > 0}
-    <h2>Accesos de soporte</h2>
+  {:else if vista === 'invitaciones'}
+    {#if datos.invitaciones.length > 0}
+      <Tabla columnas={['Correo', 'Roles', 'Vence']}>
+        {#each datos.invitaciones as i (i.id)}
+          <tr>
+            <td>{i.correo}</td>
+            <td>{nombres(i.roles)}</td>
+            <td>{fecha.format(new Date(i.vence_en))}</td>
+            <td>
+              <Menu etiqueta="Acciones de la invitación a {i.correo}" opciones={[{ texto: 'Anular invitación', peligro: true, alElegir: () => (porQuitar = {
+                titulo: '¿Anular esta invitación?', detalle: `El enlace que recibió ${i.correo} dejará de funcionar.`,
+                accion: 'Anular', ruta: `/invitaciones/${i.id}` }) }]} />
+            </td>
+          </tr>
+        {/each}
+      </Tabla>
+    {:else}
+      <Aviso>No hay invitaciones pendientes.</Aviso>
+    {/if}
+  {:else if vista === 'roles'}
+    <Tabla columnas={['Rol', 'Permisos']}>
+      {#each datos.roles as r (r.id)}
+        <tr>
+          <td>{r.nombre}</td>
+          <td>
+            {#if r.administra}Todo, y administra el equipo{:else}
+              {datos.modulos.flatMap((m) => m.permisos).filter((p) => r.permisos.includes(p.id)).map((p) => p.texto).join(', ')}
+            {/if}
+          </td>
+          <td>
+            {#if !r.administra}
+              <Menu etiqueta="Acciones del rol {r.nombre}" opciones={[
+                { texto: 'Modificar', alElegir: () => (abierta = { tipo: 'rol', id: r.id, nombre: r.nombre,
+                  permisos: datos!.modulos.flatMap((m) => m.permisos.map((p) => p.id)).filter((p) => r.permisos.includes(p)) }) },
+                { texto: 'Eliminar', peligro: true, alElegir: () => (porQuitar = {
+                  titulo: '¿Eliminar este rol?', detalle: `«${r.nombre}» dejará de existir en esta empresa.`,
+                  accion: 'Eliminar', ruta: `/roles/${r.id}` }) },
+              ]} />
+            {/if}
+          </td>
+        </tr>
+      {/each}
+    </Tabla>
+  {:else}
     <p>Quien administra la plataforma vio los datos de esta empresa, sin poder cambiarlos.</p>
     <Tabla columnas={['Persona', 'Motivo', 'Desde', 'Hasta']} acciones={false}>
       {#each datos.soporte as s (s.id)}
@@ -168,9 +179,10 @@
 {/if}
 
 <style>
-  .cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e3); margin-block: var(--e5) var(--e3); }
-  .cabecera:first-child { margin-top: 0; }
+  .vistas { display: flex; gap: var(--e2); margin: 0 calc(-1 * var(--margen)) var(--e4); padding: 2px var(--margen); overflow-x: auto; scrollbar-width: none; }
+  .vistas button { flex: none; min-height: 2.25rem; padding: 0 var(--e3); border: 0; border-radius: 8px; background: var(--borde); font-weight: 500; cursor: pointer; }
+  .vistas button[aria-pressed='true'] { background: var(--texto); color: var(--fondo); }
+  .vistas span { opacity: 0.75; font-variant-numeric: tabular-nums; }
+  .persona { display: flex; align-items: center; gap: var(--e3); }
   p { margin: 0 0 var(--e3); color: var(--texto-suave); }
-  h2 { margin: var(--e5) 0 var(--e3); font-size: 1.125rem; }
-  .cabecera h2 { margin: 0; }
 </style>

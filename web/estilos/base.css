@@ -1,13 +1,15 @@
 @import './tokens.css';
 
+/* Cortes: celular hasta 599px, tablet hasta 1023px, computadora desde 1024px. */
 *, *::before, *::after { box-sizing: border-box; }
 body {
   margin: 0;
   background: var(--fondo);
   color: var(--texto);
-  font: 1rem/1.5 var(--letra);
+  font: 0.9375rem/1.45 var(--letra);
 }
-h1 { font-size: 1.5rem; line-height: 1.25; margin: 0; text-wrap: balance; }
+h1 { font-size: 1.3125rem; line-height: 1.25; font-weight: 650; margin: 0; text-wrap: balance; }
 a { color: var(--acento); }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+@media (max-width: 599px) { body { font-size: 1rem; } }

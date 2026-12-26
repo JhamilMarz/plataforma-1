@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Aviso, Boton, Campo, ErrorApi, comoError, type ContextoModulo, type Pagina } from '@plataforma/ui'
+  import { Aviso, Boton, Cabecera, Campo, ErrorApi, Tabla, comoError, type ContextoModulo, type Pagina } from '@plataforma/ui'
   import type { Elemento } from './tipos.gen.ts'
 
   let { m }: { m: ContextoModulo } = $props()
@@ -36,7 +36,7 @@
   }
 </script>
 
-<h1>Plantilla</h1>
+<Cabecera titulo="Plantilla" />
 {#if error}<Aviso tipo="error">{error.message}</Aviso>{/if}
 {#if m.puede('plantilla.editar')}
   <form onsubmit={crear} novalidate>
@@ -44,11 +44,13 @@
     <Boton tono="principal" type="submit" disabled={guardando}>Crear elemento</Boton>
   </form>
 {/if}
-<ul>
-  {#each elementos as e (e.id)}<li>{e.nombre}</li>{/each}
-</ul>
-{#if siguiente}<Boton onclick={() => cargar(siguiente)}>Ver más</Boton>{/if}
+{#if elementos.length > 0}
+  <Tabla columnas={['Nombre']} acciones={false}>
+    {#each elementos as e (e.id)}<tr><td>{e.nombre}</td></tr>{/each}
+  </Tabla>
+{/if}
+{#if siguiente}<p><Boton onclick={() => cargar(siguiente)}>Ver más</Boton></p>{/if}
 
 <style>
-  form { display: grid; gap: var(--e3); justify-items: start; max-width: 28rem; margin-block: var(--e4); }
+  form { display: grid; gap: var(--e3); justify-items: start; max-width: 28rem; margin-bottom: var(--e5); }
 </style>

@@ -19,7 +19,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `web/plataforma/` | Pantallas de la plataforma |
 | `infra/keycloak/temas/` | Colores y textos de las pantallas de Keycloak |
 | `web/ui/` | Componentes que usan las pantallas (`@plataforma/ui`) |
-| `web/marco/` | Menú y navegación comunes |
+| `web/marco/` | Menú lateral, barra superior y navegación |
 | `web/estilos/tokens.css` | Colores, espacios y tipografía de todo el sistema |
 | `docs/decisiones/` | Por qué se eligió cada cosa |
 

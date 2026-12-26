@@ -1,7 +1,7 @@
 <!-- La plataforma: entrar, aceptar una invitación, elegir empresa y trabajar
      en ella. -->
 <script lang="ts">
-  import { Aviso, Boton, comoError } from '@plataforma/ui'
+  import { Aviso, comoError } from '@plataforma/ui'
   import Marco, { type PaginaPropia } from '../marco/Marco.svelte'
   import Entrar from './Entrar.svelte'
   import Equipo from './Equipo.svelte'
@@ -12,9 +12,10 @@
   import { modulos } from './modulos.gen.ts'
 
   const paginas: Record<string, PaginaPropia> = {
-    equipo: { texto: 'Equipo', permiso: 'plataforma.equipo', pantalla: Equipo },
+    equipo: { texto: 'Equipo', icono: 'personas', permiso: 'plataforma.equipo', pantalla: Equipo },
   }
   let camino = $state(location.pathname)
+  const slug = $derived(leerUrl(camino)?.empresa)
   const publica = $derived(camino === '/entrar' || camino === '/invitacion')
   const yo = $derived(publica ? null : api.get<Yo>('/yo'))
 
@@ -53,15 +54,14 @@
         <Aviso tipo="error">No se pudo abrir esta parte. Recarga la página.</Aviso>
       {/await}
     {:else if quien}
-      <Marco {modulos} {paginas} {camino} {navegar}>
-        {#snippet cuenta()}
-          {#if quien.demo}<span>Demo: los datos se borran cada noche</span>{/if}
-          {#if quien.soporte.some((e) => e.slug === leerUrl(camino)?.empresa)}<span>Soporte, solo lectura</span>{/if}
-          {#if quien.super_admin === 'activo'}<a href="/admin">Administración</a>{/if}
-          {#if quien.empresas.length > 1}<a href="/">Cambiar de empresa</a>{/if}
-          <Boton onclick={salir}>Salir</Boton>
-        {/snippet}
-      </Marco>
+      <Marco {modulos} {paginas} {camino} {navegar}
+        avisos={[...(quien.demo ? ['Demo'] : []), ...(quien.soporte.some((e) => e.slug === slug) ? ['Solo lectura'] : [])]}
+        cambios={quien.empresas.filter((e) => e.slug !== slug).map((e) => ({ texto: e.nombre, href: `/t/${e.slug}` }))}
+        cuenta={[
+          ...(quien.super_admin === 'activo' ? [{ texto: 'Administración', href: '/admin' }] : []),
+          { texto: 'Salir', alElegir: salir },
+        ]}
+      />
     {/if}
   {:catch e}
     {#if comoError(e).estado !== 401}<Aviso tipo="error">{comoError(e).message}</Aviso>{/if}

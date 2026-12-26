@@ -18,7 +18,7 @@
   div { display: grid; gap: var(--e1); }
   label { font-weight: 550; }
   input {
-    width: 100%; min-height: 2.5rem; padding: 0 var(--e3);
+    width: 100%; min-height: var(--control); padding: 0 var(--e3);
     border: 1px solid var(--borde-control); border-radius: var(--radio); background: var(--superficie);
   }
   input[aria-invalid] { border-color: var(--peligro); }

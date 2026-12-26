@@ -3,18 +3,29 @@
 :root {
   color-scheme: light dark;
 
-  --acento: light-dark(#1d6b57, #6fc7ad);
-  --acento-fuerte: light-dark(#145041, #93d9c4);
-  --sobre-acento: light-dark(#ffffff, #0d2019);
+  --acento: light-dark(#1f55c4, #8db1ff);
+  --acento-fuerte: light-dark(#17429b, #b0c8ff);
+  --sobre-acento: light-dark(#ffffff, #0b1a3a);
   --peligro: light-dark(#b3261e, #f2a29b);
   --sobre-peligro: light-dark(#ffffff, #3b0a07);
+  --bien: light-dark(#137047, #6fd3a3);
+  --alerta: light-dark(#a34a00, #ffb27a);
 
-  --fondo: light-dark(#f6f7f5, #141816);
-  --superficie: light-dark(#ffffff, #1c211f);
-  --borde: light-dark(#d9ddd9, #343b38);
-  --borde-control: light-dark(#7d8782, #7a8580);
-  --texto: light-dark(#1b211e, #e8ece9);
-  --texto-suave: light-dark(#56605b, #a5afaa);
+  --fondo: light-dark(#ffffff, #11141a);
+  --superficie: light-dark(#ffffff, #181c24);
+  --tenue: light-dark(#f6f7fb, #191d26);
+  --borde: light-dark(#e4e7ee, #2d333f);
+  --borde-control: light-dark(#7b8390, #7b8495);
+  --texto: light-dark(#14181f, #e9ecf2);
+  --texto-suave: light-dark(#555d69, #a7afbd);
+
+  /* El menú lateral y el panel del login son oscuros en los dos temas. */
+  --menu: light-dark(#1f2438, #0b0d14);
+  --menu-fuerte: light-dark(#171b2b, #07090e);
+  --menu-activo: light-dark(#333a55, #262d3b);
+  --menu-actual: #1f55c4;
+  --sobre-menu: #ffffff;
+  --sobre-menu-suave: #c3c9d8;
 
   --letra: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --e1: 0.25rem;
@@ -24,4 +35,8 @@
   --e5: 1.5rem;
   --e6: 2.5rem;
   --radio: 6px;
+  /* Alto de botones y campos. En pantallas táctiles crece. */
+  --control: 2.375rem;
+  --barra: 3.5rem;
 }
+@media (max-width: 1023px) { :root { --control: 2.75rem; } }

@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { Aviso, Boton, Campo, comoError } from '@plataforma/ui'
+  import { Aviso, Cabecera, Campo, Estado, Menu, Tabla, comoError, type Opcion } from '@plataforma/ui'
   import Opciones from '../Opciones.svelte'
-  import Tabla from '../Tabla.svelte'
   import Ventana from '../Ventana.svelte'
   import { api } from '../api.ts'
 
@@ -62,6 +61,23 @@
     }
   }
 
+  function acciones(e: Empresa): Opcion[] {
+    const modificar = { texto: 'Modificar', alElegir: () => {
+      abierta = { tipo: 'cambiar', empresa: e, nombre: e.nombre, estado: e.activa ? ['activa'] : [], modulos: [...e.modulos] }
+    } }
+    if (e.demo) return [modificar]
+    return [
+      modificar,
+      { texto: 'Invitar a quien administrará', alElegir: () => (abierta = { tipo: 'administrador', empresa: e, correo: '' }) },
+      ...(e.soporte
+        ? [
+            { texto: `Ver datos (hasta ${hora.format(new Date(e.soporte))})`, href: `/t/${e.slug}` },
+            { texto: 'Cerrar soporte', alElegir: () => cerrarSoporte(e) },
+          ]
+        : [{ texto: 'Abrir soporte', alElegir: () => (abierta = { tipo: 'soporte', empresa: e, motivo: '' }) }]),
+    ]
+  }
+
   const textos = {
     nueva: ['Nueva empresa', 'Crear e invitar'],
     cambiar: ['Modificar empresa', 'Guardar'],
@@ -72,31 +88,17 @@
 
 {#if error}<Aviso tipo="error">{error}</Aviso>{/if}
 {#if datos}
-  <div class="cabecera">
-    <h1>Empresas</h1>
-    <Boton tono="principal" onclick={() => (abierta = { tipo: 'nueva', nombre: '', slug: '', administrador: '', modulos: [] })}>Nueva empresa</Boton>
-  </div>
-  {#if enviada}<p><Aviso>Enviamos la invitación a {enviada}. Vence en 7 días.</Aviso></p>{/if}
+  <Cabecera titulo="Empresas" accion={{ texto: 'Nueva empresa', onclick: () => (abierta = { tipo: 'nueva', nombre: '', slug: '', administrador: '', modulos: [] }) }} />
+  {#if enviada}<p class="enviada"><Aviso>Enviamos la invitación a {enviada}. Vence en 7 días.</Aviso></p>{/if}
   <Tabla columnas={['Empresa', 'Dirección', 'Módulos', 'Personas', 'Estado']}>
     {#each datos.empresas as e (e.id)}
       <tr>
         <td>{e.nombre}</td>
         <td>/t/{e.slug}</td>
         <td>{nombres(e.modulos) || 'Ninguno'}</td>
-        <td>{e.demo ? 'Visitas' : e.personas}</td>
-        <td>{e.activa ? 'Encendida' : 'Apagada'}</td>
-        <td>
-          <Boton aria-label="Modificar {e.nombre}" onclick={() => (abierta = { tipo: 'cambiar', empresa: e, nombre: e.nombre, estado: e.activa ? ['activa'] : [], modulos: [...e.modulos] })}>Modificar</Boton>
-          {#if !e.demo}
-            <Boton aria-label="Invitar a quien administrará {e.nombre}" onclick={() => (abierta = { tipo: 'administrador', empresa: e, correo: '' })}>Invitar</Boton>
-            {#if e.soporte}
-              <Boton href="/t/{e.slug}">Ver datos (hasta {hora.format(new Date(e.soporte))})</Boton>
-              <Boton aria-label="Cerrar el soporte de {e.nombre}" onclick={() => cerrarSoporte(e)}>Cerrar soporte</Boton>
-            {:else}
-              <Boton aria-label="Soporte a {e.nombre}" onclick={() => (abierta = { tipo: 'soporte', empresa: e, motivo: '' })}>Soporte</Boton>
-            {/if}
-          {/if}
-        </td>
+        {#if e.demo}<td>Visitas</td>{:else}<td data-unidad={e.personas === 1 ? 'persona' : 'personas'}>{e.personas}</td>{/if}
+        <td class="fin"><Estado tipo={e.activa ? 'bien' : 'inactivo'}>{e.activa ? 'Encendida' : 'Apagada'}</Estado></td>
+        <td><Menu etiqueta="Acciones de {e.nombre}" opciones={acciones(e)} /></td>
       </tr>
     {/each}
   </Tabla>
@@ -131,7 +133,6 @@
 {/if}
 
 <style>
-  .cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e3); margin-bottom: var(--e4); }
   p { margin: 0; color: var(--texto-suave); }
-  .cabecera + p { margin-bottom: var(--e4); }
+  .enviada { margin-bottom: var(--e4); }
 </style>
