@@ -1,8 +1,6 @@
 <!-- El equipo de una empresa: personas, invitaciones pendientes y roles. -->
 <script lang="ts">
-  import { Avatar, Aviso, Cabecera, Campo, Confirmar, Menu, Tabla, comoError, type Api } from '@plataforma/ui'
-  import Opciones from './Opciones.svelte'
-  import Ventana from './Ventana.svelte'
+  import { Avatar, Aviso, Cabecera, Campo, Confirmar, Menu, Opciones, Tabla, Ventana, comoError, type Api } from '@plataforma/ui'
 
   interface Miembro { id: string; nombre: string; correo: string; roles: string[] }
   interface Invitacion { id: string; correo: string; roles: string[]; vence_en: string }

@@ -1,24 +1,16 @@
 <script lang="ts">
-  import { Avatar, Aviso, Boton, Buscador, Cabecera, Confirmar, Estado, Menu, Tabla } from '@plataforma/ui'
+  import { Avatar, Aviso, Buscador, Cabecera, Confirmar, Estado, Menu, Paginador, Tabla, crearLista, type Pagina } from '@plataforma/ui'
   import { api } from '../api.ts'
-  import { crearLista } from './lista.svelte.ts'
 
   interface Persona { id: string; nombre: string; correo: string; activo: boolean; super_admin: boolean; empresas: string[] }
 
-  const lista = crearLista<Persona>('/admin/personas')
   let q = $state('')
+  const lista = crearLista((c) => api.get<Pagina<Persona>>('/admin/personas', c), { filtros: () => ({ q: q.trim() }) })
   let porCambiar = $state<Persona | null>(null)
-
-  // Busca al dejar de escribir.
-  $effect(() => {
-    const consulta = { q: q.trim() }
-    const espera = setTimeout(() => lista.cargar(consulta), q ? 250 : 0)
-    return () => clearTimeout(espera)
-  })
 
   async function cambiar() {
     await api.put(`/admin/personas/${porCambiar!.id}`, { activo: !porCambiar!.activo })
-    await lista.cargar({ q: q.trim() })
+    await lista.recargar()
     porCambiar = null
   }
 </script>
@@ -43,9 +35,7 @@
 {:else if !lista.cargando && !lista.error}
   <Aviso>{q ? `Nadie coincide con «${q}».` : 'Todavía no hay personas.'}</Aviso>
 {/if}
-{#if lista.siguiente}
-  <p><Boton disabled={lista.cargando} onclick={() => lista.cargar({ q: q.trim() }, lista.siguiente)}>Ver más</Boton></p>
-{/if}
+<Paginador {lista} />
 
 {#if porCambiar}
   <Confirmar

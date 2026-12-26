@@ -18,7 +18,8 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `cmd/plataforma/` | El programa que se despliega |
 | `web/plataforma/` | Pantallas de la plataforma |
 | `infra/keycloak/temas/` | Colores y textos de las pantallas de Keycloak |
-| `web/ui/` | Componentes que usan las pantallas (`@plataforma/ui`) |
+| `web/ui/` | Componentes que usan las pantallas (`@plataforma/ui`). Guía en `web/ui/README.md` |
+| `web/catalogo/` | Un ejemplo funcionando de cada componente |
 | `web/marco/` | Menú lateral, barra superior y navegación |
 | `web/estilos/tokens.css` | Colores, espacios y tipografía de todo el sistema |
 | `docs/decisiones/` | Por qué se eligió cada cosa |
@@ -28,6 +29,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 |---|---|
 | `make dev MOD=productos` | Abrir un módulo solo en http://127.0.0.1:5173 |
 | `make plataforma` | Abrir la plataforma con login en http://localhost:5173. Correos en http://localhost:8025 |
+| `make catalogo` | Ver todos los componentes en http://127.0.0.1:5173 |
 | `make super-admin CORREO=x` | Invitar a un super admin |
 | `make empresa SLUG=x NOMBRE=x CORREO=x` | Crear una empresa con todos los módulos |
 | `make modulos` | Registrar en la plataforma un módulo nuevo |

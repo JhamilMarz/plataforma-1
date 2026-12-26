@@ -1,56 +1,30 @@
 <script lang="ts">
-  import { Aviso, Boton, Buscador, Cabecera, Confirmar, Menu, Tabla, comoError, type ContextoModulo, type Pagina } from '@plataforma/ui'
+  import { Aviso, Buscador, Cabecera, Confirmar, Menu, Paginador, Tabla, crearLista, type ContextoModulo, type Pagina } from '@plataforma/ui'
   import type { Producto } from './tipos.gen.ts'
 
   let { m }: { m: ContextoModulo } = $props()
 
   let busca = $state('')
-  let productos = $state<Producto[]>([])
-  let siguiente = $state<string | null>(null)
-  let cargando = $state(true)
-  let error = $state('')
   let porEliminar = $state<Producto | null>(null)
-  let pedido = 0
-
-  async function cargar(despues: string | null = null) {
-    const este = ++pedido
-    cargando = true
-    error = ''
-    try {
-      const p = await m.api.get<Pagina<Producto>>('/', { q: busca.trim(), despues })
-      if (este !== pedido) return // llegó tarde: ya hay otra búsqueda
-      productos = despues ? [...productos, ...p.items] : p.items
-      siguiente = p.siguiente
-    } catch (e) {
-      if (este === pedido) error = comoError(e).message
-    } finally {
-      if (este === pedido) cargando = false
-    }
-  }
-
-  // Busca al dejar de escribir.
-  $effect(() => {
-    busca
-    const espera = setTimeout(() => cargar(), busca ? 250 : 0)
-    return () => clearTimeout(espera)
+  const lista = crearLista((c) => m.api.get<Pagina<Producto>>('/', c), {
+    filtros: () => ({ q: busca.trim() }),
+    contar: async (f) => (await m.api.get<{ total: number }>('/total', f)).total,
   })
 
   async function eliminar() {
-    const id = porEliminar!.id
-    await m.api.delete(`/${id}`)
-    productos = productos.filter((p) => p.id !== id)
+    await m.api.delete(`/${porEliminar!.id}`)
     porEliminar = null
+    await lista.recargar()
   }
 </script>
 
 <Cabecera titulo="Productos" accion={m.puede('productos.editar') ? { texto: 'Nuevo producto', href: m.enlace('/nuevo') } : undefined} />
 <Buscador etiqueta="Buscar por nombre o SKU" bind:valor={busca} />
 
-{#if error}
-  <Aviso tipo="error">{error}</Aviso>
-{:else if productos.length > 0}
+{#if lista.error}<Aviso tipo="error">{lista.error}</Aviso>{/if}
+{#if lista.items.length > 0}
   <Tabla columnas={['Nombre', 'SKU', { texto: 'Precio', numero: true }]} acciones={m.puede('productos.eliminar')}>
-    {#each productos as p (p.id)}
+    {#each lista.items as p (p.id)}
       <tr>
         <td>{#if m.puede('productos.editar')}<a href={m.enlace(`/${p.id}`)}>{p.nombre}</a>{:else}{p.nombre}{/if}</td>
         <td>{p.sku}</td>
@@ -61,10 +35,8 @@
       </tr>
     {/each}
   </Tabla>
-  {#if siguiente}
-    <p><Boton onclick={() => cargar(siguiente)} disabled={cargando}>Ver más</Boton></p>
-  {/if}
-{:else if !cargando}
+  <Paginador {lista} />
+{:else if !lista.cargando && !lista.error}
   <Aviso>
     {#if busca}Ningún producto coincide con «{busca}».{:else}Todavía no hay productos.{/if}
   </Aviso>

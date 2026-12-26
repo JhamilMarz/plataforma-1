@@ -126,7 +126,8 @@ con `cur.Despues` y pide `cur.Limite+1` filas. Luego:
 return c.JSON(200, sdk.NuevaPagina(ps, cur, func(p dominio.Producto) string { return p.ID }))
 ```
 La respuesta es `{"items": [...], "siguiente": "<id>" | null}`. La URL acepta
-`?limite=` (1 a 100) y `?despues=`.
+`?limite=` (1 a 100) y `?despues=`. `crearLista` los maneja en la pantalla. Para
+mostrar el total, agrega una ruta `/total` como la de `modulos/productos`.
 
 ## Errores
 Todos responden `{"error": {"codigo", "mensaje", "campos"}}`. El mensaje se
@@ -159,7 +160,7 @@ export default {
 Cada pantalla es un componente de Svelte 5 que recibe `m`:
 ```svelte
 <script lang="ts">
-  import { Boton, comoError, type ContextoModulo, type Pagina } from '@plataforma/ui'
+  import { Tabla, crearLista, type ContextoModulo, type Pagina } from '@plataforma/ui'
   import type { Producto } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 </script>
@@ -173,20 +174,14 @@ Cada pantalla es un componente de Svelte 5 que recibe `m`:
 | `m.params.id` | Parte variable de la ruta |
 | `m.empresa`, `m.usuario` | Quién y dónde |
 
-Componentes de `@plataforma/ui`:
-- `<Boton tono="principal|secundario|peligro">`, con `onclick` o `href`.
-- `<Campo etiqueta="Nombre" bind:valor={x} error={...} ayuda="..." />`.
-- `<Aviso tipo="info|error">`.
-- `<Confirmar titulo detalle accion alConfirmar alCerrar />`, antes de borrar.
-- `<Cabecera titulo="Productos" accion={{ texto: 'Nuevo producto', href }} />`,
-  al inicio de cada pantalla. `accion` lleva `href` u `onclick`.
-- `<Buscador etiqueta="Buscar por nombre" bind:valor={q} />`, uno por pantalla.
-- `<Tabla columnas={['Nombre', { texto: 'Precio', numero: true }]}>` con sus
-  `<tr>`. En el celular cada fila pasa a dos líneas: pon primero lo que
-  identifica la fila y marca con `class="fin"` el dato que va a la derecha.
-- `<Menu etiqueta="Acciones de X" opciones={[{ texto, alElegir, peligro }]} />`,
-  en la última columna. Sin acciones, `<Tabla acciones={false}>`.
-- `<Estado tipo="bien|alerta|inactivo">`, `<Avatar nombre>` e `<Icono nombre>`.
+Los componentes de `@plataforma/ui` cubren tablas, formularios con validación,
+ventanas, agenda, dibujo y gráficas. Elige en la tabla de `web/ui/README.md` y
+copia el ejemplo que indica. Lo habitual:
+- Lista: `Cabecera`, `Buscador`, `crearLista`, `Tabla` y `Paginador`. En el
+  celular cada fila pasa a dos líneas: pon primero lo que identifica la fila y
+  marca con `class="fin"` el dato que va a la derecha.
+- Formulario: `crearFormulario` con sus reglas, `<Formulario {f}>` y los campos.
+- Antes de borrar: `<Confirmar titulo detalle accion alConfirmar alCerrar />`.
 
 `comoError(e)` da `.message` para mostrar y `.campos` para el formulario. Usa las
 variables de `web/estilos/tokens.css`. No se permiten colores escritos a mano,

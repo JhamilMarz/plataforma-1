@@ -5,7 +5,7 @@ MODULOS := $(notdir $(patsubst %/modulo.yaml,%,$(filter-out modulos/_plantilla/%
 PRUEBAS := docker compose --env-file .env.test -p plataforma-pruebas
 GITLEAKS := zricethezav/gitleaks:v8.30.1
 
-.PHONY: ayuda dev plataforma super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker
+.PHONY: ayuda dev plataforma catalogo super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker
 
 ayuda: ## Muestra los comandos
 	@grep -hE '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
@@ -20,6 +20,9 @@ plataforma: .env node_modules/.listo ## Levanta la plataforma con login en http:
 	@set -a; . ./.env; set +a; trap 'kill 0' EXIT; \
 	go build -o bin/plataforma ./cmd/plataforma && bin/plataforma preparar; \
 	bin/plataforma servir & npm run -s dev & wait -n
+
+catalogo: node_modules/.listo ## Muestra todos los componentes en http://127.0.0.1:5173
+	@CATALOGO=1 npm run -s dev
 
 super-admin: .env ## Invita a un super admin: make super-admin CORREO=ana@ejemplo.test
 	@set -a; . ./.env; set +a; go run ./cmd/plataforma super-admin "$(CORREO)"
@@ -72,6 +75,8 @@ modulo: exigir-mod bd-pruebas node_modules/.listo
 .PHONY: pantallas
 pantallas: node_modules/.listo
 	@MOD=_plantilla npm run -s check
+	@node --test --test-reporter=dot 'web/**/*.test.ts'
+	@CATALOGO=1 npm run -s build -- --logLevel warn
 
 # Comprueba que un módulo recién creado pasa la verificación.
 plantilla:

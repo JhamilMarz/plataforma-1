@@ -3,9 +3,11 @@ import { existsSync } from 'node:fs'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vite'
 
-// Con MOD=<id> arma un módulo solo; sin MOD, la plataforma completa.
+// Con MOD=<id> arma un módulo solo, con CATALOGO=1 el catálogo de componentes,
+// y sin nada la plataforma completa.
 const raiz = fileURLToPath(new URL('..', import.meta.url))
 const mod = process.env.MOD ?? ''
+const catalogo = Boolean(process.env.CATALOGO)
 const entrada = `${raiz}modulos/${mod}/ui/index.ts`
 if (mod && (!/^[a-z_][a-z0-9_]*$/.test(mod) || !existsSync(entrada))) {
   throw new Error(`No existe modulos/${mod}/ui/index.ts. Revisa MOD=<id>`)
@@ -14,13 +16,13 @@ const direccion = mod ? process.env.DEVKIT_DIRECCION : process.env.PLATAFORMA_DI
 const servidor = `http://${direccion ?? '127.0.0.1:8080'}`
 
 export default defineConfig({
-  root: `${raiz}web/${mod ? 'devkit' : 'plataforma'}`,
+  root: `${raiz}web/${catalogo ? 'catalogo' : mod ? 'devkit' : 'plataforma'}`,
   plugins: [svelte({ configFile: false })],
   resolve: { alias: { '@plataforma/ui': `${raiz}web/ui/index.ts`, ...(mod && { '@modulo': entrada }) } },
   build: { outDir: `${raiz}web/dist`, emptyOutDir: true, assetsInlineLimit: 0 },
   server: {
     // La plataforma usa localhost, que es la dirección registrada en Keycloak.
-    host: mod ? '127.0.0.1' : 'localhost',
+    host: mod || catalogo ? '127.0.0.1' : 'localhost',
     port: 5173,
     strictPort: true,
     fs: { allow: [raiz] },

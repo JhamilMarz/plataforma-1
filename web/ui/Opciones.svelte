@@ -8,7 +8,7 @@
   } = $props()
 </script>
 
-<fieldset>
+<fieldset data-error={error ? '' : undefined}>
   <legend>{titulo}</legend>
   {#each opciones as o (o.id)}
     <label><input type="checkbox" value={o.id} bind:group={elegidas} /> {o.texto}</label>

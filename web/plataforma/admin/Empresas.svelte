@@ -1,7 +1,5 @@
 <script lang="ts">
-  import { Aviso, Cabecera, Campo, Estado, Menu, Tabla, comoError, type Opcion } from '@plataforma/ui'
-  import Opciones from '../Opciones.svelte'
-  import Ventana from '../Ventana.svelte'
+  import { Aviso, Cabecera, Campo, Estado, Menu, Opciones, Tabla, Ventana, comoError, type Opcion } from '@plataforma/ui'
   import { api } from '../api.ts'
 
   interface Empresa {

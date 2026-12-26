@@ -14,7 +14,7 @@
 
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { Avatar, Icono, Menu, type Opcion } from '@plataforma/ui'
+  import { Avatar, Icono, Menu, Notificaciones, type Opcion } from '@plataforma/ui'
   import { cambiarTema, menuPlegado, recordar } from './tema.svelte.ts'
 
   let { titulo, etiqueta, secciones, camino, usuario, avisos = [], cambios = [], cuenta = [], children }: {
@@ -98,6 +98,8 @@
     <main>{@render children()}</main>
   </div>
 </div>
+
+<Notificaciones />
 
 <!-- Se cierra al tocar fuera o al elegir un enlace. -->
 <dialog bind:this={cajon} aria-label="Menú" onclick={(e) => { if (e.target === cajon || (e.target as Element).closest('a')) cajon.close() }}>

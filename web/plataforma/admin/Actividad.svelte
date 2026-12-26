@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { Aviso, Boton, Cabecera, Tabla } from '@plataforma/ui'
-  import { crearLista } from './lista.svelte.ts'
+  import { Aviso, Cabecera, Paginador, Tabla, crearLista, type Pagina } from '@plataforma/ui'
+  import { api } from '../api.ts'
 
   interface Actividad { id: string; creado_en: string; accion: string; persona: string; empresa: string; detalle: string }
 
-  const lista = crearLista<Actividad>('/admin/actividad')
-  lista.cargar()
+  const lista = crearLista((c) => api.get<Pagina<Actividad>>('/admin/actividad', c))
   const fecha = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' })
   const textos: Record<string, string> = {
     'sesion.iniciada': 'Entró',
@@ -44,6 +43,4 @@
     {/each}
   </Tabla>
 {/if}
-{#if lista.siguiente}
-  <p><Boton disabled={lista.cargando} onclick={() => lista.cargar({}, lista.siguiente)}>Ver más</Boton></p>
-{/if}
+<Paginador {lista} />
