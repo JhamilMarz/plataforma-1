@@ -5,7 +5,6 @@ package anfitrion
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -17,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"plataforma/sdk"
@@ -59,18 +57,12 @@ type montado struct {
 type Servidor struct {
 	bd        *pgxpool.Pool
 	identidad Identidad
-	log       *slog.Logger
+	fallos    Fallos
 	modulos   map[string]*montado
-	detallado bool
 }
 
 // Opciones del servidor.
-type Opciones struct {
-	Log *slog.Logger
-	// Detallado agrega el texto de los errores al registro. Solo para
-	// desarrollo, porque puede contener datos.
-	Detallado bool
-}
+type Opciones = Fallos
 
 // Nuevo monta los módulos. Falla si alguno no cumple el contrato, por
 // ejemplo si una ruta no exige un permiso declarado.
@@ -85,7 +77,7 @@ func Nuevo(ctx context.Context, bd *pgxpool.Pool, id Identidad, op Opciones, mod
 	if privilegiado {
 		return nil, errors.New("la aplicación se conecta con un rol que se salta RLS: usa " + RolApp)
 	}
-	s := &Servidor{bd: bd, identidad: id, log: op.Log, detallado: op.Detallado, modulos: map[string]*montado{}}
+	s := &Servidor{bd: bd, identidad: id, fallos: op, modulos: map[string]*montado{}}
 	for _, m := range modulos {
 		mo, err := montar(m, s)
 		if err != nil {
@@ -97,6 +89,15 @@ func Nuevo(ctx context.Context, bd *pgxpool.Pool, id Identidad, op Opciones, mod
 		s.modulos[mo.man.ID] = mo
 	}
 	return s, nil
+}
+
+// Manifiestos devuelve los de todos los módulos, ordenados por id.
+func (s *Servidor) Manifiestos() []sdk.Manifiesto {
+	var ms []sdk.Manifiesto
+	for _, id := range slices.Sorted(maps.Keys(s.modulos)) {
+		ms = append(ms, s.modulos[id].man)
+	}
+	return ms
 }
 
 // Rutas devuelve las rutas de un módulo.
@@ -133,13 +134,13 @@ func (r *router) registrar(metodo, ruta, permiso string, h sdk.Handler) {
 	r.mo.mux.HandleFunc(metodo+" "+patron, func(w http.ResponseWriter, req *http.Request) {
 		a := req.Context().Value(claveAcceso{}).(Acceso)
 		if !a.Permisos[permiso] {
-			r.s.fallar(w, req, ErrSinAcceso)
+			r.s.fallos.Responder(w, req, ErrSinAcceso)
 			return
 		}
 		estado, cuerpo, err := sdk.Atender(sdk.Peticion{W: w, R: req, BD: r.s.bd, Modulo: id,
 			Empresa: a.Empresa, Usuario: a.Usuario, Permisos: a.Permisos}, h)
 		if err != nil {
-			r.s.fallar(w, req, err)
+			r.s.fallos.Responder(w, req, err)
 			return
 		}
 		responder(w, estado, cuerpo)
@@ -161,8 +162,8 @@ func montar(m sdk.Modulo, s *Servidor) (*montado, error) {
 func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if e := recover(); e != nil {
-			s.log.Error("pánico", "metodo", r.Method, "tipo", fmt.Sprintf("%T", e), "pila", string(debug.Stack()))
-			s.fallar(w, r, errors.New("pánico"))
+			s.fallos.Log.Error("pánico", "metodo", r.Method, "tipo", fmt.Sprintf("%T", e), "pila", string(debug.Stack()))
+			s.fallos.Responder(w, r, errors.New("pánico"))
 		}
 	}()
 	ctx, cancelar := context.WithTimeout(r.Context(), limiteTiempo)
@@ -172,12 +173,12 @@ func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	resto, ok := strings.CutPrefix(r.URL.Path, "/api/t/")
 	slug, resto, hay := strings.Cut(resto, "/")
 	if !ok || !hay || slug == "" {
-		s.fallar(w, r, sdk.ErrNoEncontrado())
+		s.fallos.Responder(w, r, sdk.ErrNoEncontrado())
 		return
 	}
 	a, err := s.identidad.Resolver(r, slug)
 	if err != nil {
-		s.fallar(w, r, err)
+		s.fallos.Responder(w, r, err)
 		return
 	}
 	if resto == "contexto" && r.Method == http.MethodGet {
@@ -188,11 +189,11 @@ func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ruta, _ := strings.Cut(resto, "/")
 	mo := s.modulos[id]
 	if !ok || mo == nil {
-		s.fallar(w, r, sdk.ErrNoEncontrado())
+		s.fallos.Responder(w, r, sdk.ErrNoEncontrado())
 		return
 	}
 	if !a.Modulos[id] {
-		s.fallar(w, r, ErrSinAcceso)
+		s.fallos.Responder(w, r, ErrSinAcceso)
 		return
 	}
 	mo.servir(s, w, r.WithContext(context.WithValue(ctx, claveAcceso{}, a)), "/"+ruta)
@@ -201,7 +202,7 @@ func (s *Servidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (mo *montado) servir(s *Servidor, w http.ResponseWriter, r *http.Request, ruta string) {
 	// ServeMux redirige las rutas no canónicas y perdería el prefijo.
 	if limpia := path.Clean(ruta); limpia != ruta {
-		s.fallar(w, r, sdk.ErrNoEncontrado())
+		s.fallos.Responder(w, r, sdk.ErrNoEncontrado())
 		return
 	}
 	interna := r.Clone(r.Context())
@@ -214,11 +215,11 @@ func (mo *montado) servir(s *Servidor, w http.ResponseWriter, r *http.Request, r
 		otra := interna.Clone(r.Context())
 		otra.Method = m
 		if _, patron := mo.mux.Handler(otra); patron != "" {
-			s.fallar(w, r, &sdk.Error{Estado: 405, Codigo: "metodo_no_permitido", Mensaje: "Esta operación no está disponible aquí."})
+			s.fallos.Responder(w, r, &sdk.Error{Estado: 405, Codigo: "metodo_no_permitido", Mensaje: "Esta operación no está disponible aquí."})
 			return
 		}
 	}
-	s.fallar(w, r, sdk.ErrNoEncontrado())
+	s.fallos.Responder(w, r, sdk.ErrNoEncontrado())
 }
 
 // Contexto es lo que el frontend necesita para dibujar el marco visual.
@@ -255,45 +256,7 @@ func (s *Servidor) contexto(w http.ResponseWriter, r *http.Request, a Acceso) {
 		}
 		c.Modulos = append(c.Modulos, mc)
 	}
-	b, err := json.Marshal(c)
-	if err != nil {
-		s.fallar(w, r, err)
-		return
+	if err := JSON(w, 200, c); err != nil {
+		s.fallos.Responder(w, r, err)
 	}
-	responder(w, 200, b)
-}
-
-func responder(w http.ResponseWriter, estado int, cuerpo []byte) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	if cuerpo != nil {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	}
-	w.WriteHeader(estado)
-	w.Write(cuerpo)
-}
-
-// fallar responde siempre con el mismo formato: {"error": {codigo, mensaje, campos}}.
-func (s *Servidor) fallar(w http.ResponseWriter, r *http.Request, err error) {
-	var e *sdk.Error
-	if !errors.As(err, &e) {
-		s.registrar(r, err)
-		e = &sdk.Error{Estado: 500, Codigo: "error_interno", Mensaje: "Algo falló de nuestro lado. Intenta de nuevo."}
-	}
-	b, _ := json.Marshal(map[string]*sdk.Error{"error": e})
-	responder(w, e.Estado, b)
-}
-
-// registrar anota el fallo sin datos personales: los mensajes de PostgreSQL
-// pueden incluir valores de las filas.
-func (s *Servidor) registrar(r *http.Request, err error) {
-	attrs := []any{"metodo", r.Method, "patron", r.Pattern, "tipo", fmt.Sprintf("%T", err)}
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) {
-		attrs = append(attrs, "sqlstate", pg.Code, "tabla", pg.TableName, "restriccion", pg.ConstraintName)
-	}
-	if s.detallado {
-		attrs = append(attrs, "error", err.Error())
-	}
-	s.log.Error("petición fallida", attrs...)
 }

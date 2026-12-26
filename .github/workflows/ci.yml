@@ -31,3 +31,4 @@ jobs:
       - run: make secretos
       - run: make verificar
       - run: make docker MOD=productos
+      - run: docker build -f infra/plataforma.Dockerfile .

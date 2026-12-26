@@ -13,8 +13,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -130,29 +128,6 @@ func manejador(api http.Handler, id identidad, web string) http.Handler {
 		http.SetCookie(w, &http.Cookie{Name: cookiePersona, Value: r.PathValue("id"), Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { pagina(w, r, web) })
-
-	// Las mismas defensas del navegador que tendrá la plataforma, para que un
-	// módulo no descubra al integrarse que las incumple.
-	csrf := http.NewCrossOriginProtection()
-	return csrf.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "same-origin")
-		mux.ServeHTTP(w, r)
-	}))
-}
-
-// pagina entrega los archivos del frontend; toda ruta de pantalla usa index.html.
-func pagina(w http.ResponseWriter, r *http.Request, web string) {
-	archivo := filepath.Join(web, filepath.FromSlash(path.Clean("/"+r.URL.Path)))
-	if i, err := os.Stat(archivo); err != nil || i.IsDir() {
-		archivo = filepath.Join(web, "index.html")
-	}
-	if _, err := os.Stat(archivo); err != nil {
-		http.Error(w, "Falta compilar las pantallas: usa make dev, o npm run build.", http.StatusNotFound)
-		return
-	}
-	http.ServeFile(w, r, archivo)
+	mux.HandleFunc("/", anfitrion.Pagina(web))
+	return anfitrion.Defensas(mux)
 }

@@ -35,6 +35,8 @@ export function crearApi(base: string): Api {
     const datos = await r.json().catch(() => null)
     if (!r.ok || datos === null) {
       const e = datos?.error
+      // La plataforma lo escucha para volver a pedir el ingreso.
+      if (e?.codigo === 'sin_sesion') dispatchEvent(new Event('sin-sesion'))
       throw new ErrorApi(r.status, e?.codigo ?? 'desconocido', e?.mensaje ?? 'El servidor no respondió bien. Intenta de nuevo.', e?.campos)
     }
     return datos

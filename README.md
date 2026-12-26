@@ -4,22 +4,39 @@ Base para varios negocios (consultorio, inventario, CRM...). Cada negocio es un
 módulo que se desarrolla y se prueba solo, sin login. Al integrarse recibe
 identidad, permisos y aislamiento por empresa.
 
-**Estado:** etapa 1 de 6. Existe el contrato de módulos y el módulo de prueba
-Productos, con identidad simulada. El login real llega en la etapa 2, así que
+**Estado:** etapa 4 de 6. Hay login por invitación, empresas, roles, módulos por
+empresa, panel del super admin y Demo. Falta la puesta en producción, así que
 esto todavía no se debe publicar en internet.
 
 ## Probarlo
 Solo con Docker:
 ```sh
 cp .env.example .env
-docker compose --profile modulo up --build
+docker compose --profile modulo up --build bd modulo   # un módulo, sin login
+docker compose --profile plataforma up --build         # la plataforma, con login
 ```
-Abre http://127.0.0.1:8080. La barra superior cambia de empresa y de rol.
+El módulo abre en http://127.0.0.1:8080 y la plataforma en http://localhost:8080.
+Corre uno a la vez, porque comparten el puerto.
+
+Para entrar a la plataforma, invítate como super admin:
+```sh
+docker compose run --rm plataforma super-admin tu@ejemplo.test
+```
+Necesitas una aplicación de códigos en el teléfono, como Google Authenticator.
+Desde el panel creas empresas, enciendes módulos y activas la Demo.
+
+Los correos no salen a internet: llegan al buzón simulado, en
+http://localhost:8025. Google es opcional y se activa con [estos pasos](docs/google.md).
+
+Si ya tenías la base de una versión anterior, ejecuta antes `make reiniciar`.
+Borra los datos de desarrollo.
 
 ## Desarrollar
 Necesitas Docker, Go 1.27, Node 22.12 o superior, y `make`. En Windows, usa WSL.
 ```sh
 make dev MOD=productos        # recarga las pantallas al guardar
+make plataforma               # la plataforma, en http://localhost:5173
+make super-admin CORREO=tu@ejemplo.test
 make verificar MOD=productos  # prueba un módulo
 make verificar                # prueba todo, igual que en CI
 make ayuda                    # muestra los demás comandos
@@ -42,6 +59,8 @@ Implementa el módulo dental a partir de la plantilla.
 Cambia solo archivos dentro de modulos/dental.
 Termina cuando "make verificar MOD=dental" pase sin fallos.
 ```
+
+Al terminar, `make modulos` lo registra en la plataforma.
 
 Las reglas del repositorio están en [AGENTS.md](AGENTS.md), y el contrato en
 [sdk/CONTRATO.md](sdk/CONTRATO.md).

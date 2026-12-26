@@ -5,7 +5,7 @@ MODULOS := $(notdir $(patsubst %/modulo.yaml,%,$(filter-out modulos/_plantilla/%
 PRUEBAS := docker compose --env-file .env.test -p plataforma-pruebas
 GITLEAKS := zricethezav/gitleaks:v8.30.1
 
-.PHONY: ayuda dev reiniciar nuevo tipos verificar comun modulo bd-pruebas plantilla secretos docker
+.PHONY: ayuda dev plataforma super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker
 
 ayuda: ## Muestra los comandos
 	@grep -hE '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
@@ -15,12 +15,27 @@ dev: exigir-mod .env node_modules/.listo ## Levanta un módulo solo, con recarga
 	@set -a; . ./.env; set +a; trap 'kill 0' EXIT; \
 	go run ./modulos/$(MOD)/cmd/dev & MOD=$(MOD) npm run -s dev & wait -n
 
+plataforma: .env node_modules/.listo ## Levanta la plataforma con login en http://localhost:5173
+	@docker compose up -d --wait bd keycloak correo
+	@set -a; . ./.env; set +a; trap 'kill 0' EXIT; \
+	go build -o bin/plataforma ./cmd/plataforma && bin/plataforma preparar; \
+	bin/plataforma servir & npm run -s dev & wait -n
+
+super-admin: .env ## Invita a un super admin: make super-admin CORREO=ana@ejemplo.test
+	@set -a; . ./.env; set +a; go run ./cmd/plataforma super-admin "$(CORREO)"
+
+empresa: .env ## Crea una empresa: make empresa SLUG=andina NOMBRE="Comercial Andina" CORREO=ana@ejemplo.test
+	@set -a; . ./.env; set +a; go run ./cmd/plataforma empresa "$(SLUG)" "$(NOMBRE)" "$(CORREO)" $(or $(MOD),$(MODULOS))
+
 reiniciar: .env ## Borra la base de desarrollo, con todos sus datos
 	docker compose down -v
 
 nuevo: exigir-mod ## Crea un módulo desde la plantilla: make nuevo MOD=dental
 	@go run ./herramientas/nuevo $(MOD)
 	@go run ./herramientas/tipos $(MOD)
+
+modulos: ## Registra en la plataforma los módulos de modulos/
+	@go run ./herramientas/modulos
 
 tipos: exigir-mod ## Genera los tipos de las pantallas desde dominio/: make tipos MOD=productos
 	@go run ./herramientas/tipos $(MOD)
@@ -29,14 +44,21 @@ verificar: ## Todas las pruebas, como en CI. Con MOD=<id>, solo las de un módul
 ifdef MOD
 	@$(MAKE) --no-print-directory modulo pantallas
 else
-	@$(MAKE) --no-print-directory comun $(MODULOS:%=modulo-%) pantallas plantilla
+	@$(MAKE) --no-print-directory comun $(MODULOS:%=modulo-%) plataforma-pruebas pantallas plantilla
 endif
 	@echo "Verificación completa, sin fallos."
 
 comun: bd-pruebas
+	@go run ./herramientas/modulos -comprobar
 	@test -z "$$(gofmt -l .)" || { echo "Falta formato, ejecuta gofmt -w en:"; gofmt -l .; exit 1; }
 	@go vet ./...
 	@go test ./sdk/... | { grep -v 'no test files' || true; }
+
+# Incluye ingresos completos contra un Keycloak de prueba.
+plataforma-pruebas: node_modules/.listo
+	@$(PRUEBAS) up -d --wait bd keycloak correo 2>/dev/null || $(PRUEBAS) up -d --wait bd keycloak correo
+	@go test ./plataforma/... ./cmd/... | { grep -v 'no test files' || true; }
+	@npm run -s build -- --logLevel warn
 
 modulo-%:
 	@$(MAKE) --no-print-directory modulo MOD=$*

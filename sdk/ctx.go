@@ -62,8 +62,11 @@ func (c *Ctx) Tx(f func(tx Tx) error) error {
 const maxCuerpo = 1 << 20
 
 // Leer decodifica el cuerpo JSON en dest y rechaza campos desconocidos.
-func (c *Ctx) Leer(dest any) error {
-	d := json.NewDecoder(http.MaxBytesReader(c.w, c.r.Body, maxCuerpo))
+func (c *Ctx) Leer(dest any) error { return LeerJSON(c.w, c.r, dest) }
+
+// LeerJSON es Leer fuera de un módulo. Uso del anfitrión.
+func LeerJSON(w http.ResponseWriter, r *http.Request, dest any) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCuerpo))
 	d.DisallowUnknownFields()
 	if err := d.Decode(dest); err != nil {
 		return ErrSolicitud("El cuerpo no es un JSON válido para esta operación.")
@@ -76,11 +79,14 @@ func (c *Ctx) Leer(dest any) error {
 
 var reUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
+// EsID dice si v es un identificador válido.
+func EsID(v string) bool { return reUUID.MatchString(v) }
+
 // ParamID devuelve un identificador de la ruta, por ejemplo "id" en "/{id}".
 // Si no es un UUID devuelve ErrNoEncontrado.
 func (c *Ctx) ParamID(nombre string) (string, error) {
 	v := c.r.PathValue(nombre)
-	if !reUUID.MatchString(v) {
+	if !EsID(v) {
 		return "", ErrNoEncontrado()
 	}
 	return v, nil
@@ -100,17 +106,21 @@ type Cursor struct {
 }
 
 // Cursor lee ?despues= y ?limite= (50 por defecto, 100 como máximo).
-func (c *Ctx) Cursor() (Cursor, error) {
+func (c *Ctx) Cursor() (Cursor, error) { return LeerCursor(c.r) }
+
+// LeerCursor es Cursor fuera de un módulo. Uso del anfitrión.
+func LeerCursor(r *http.Request) (Cursor, error) {
+	q := r.URL.Query()
 	cur := Cursor{Limite: 50}
-	if v := c.Consulta("limite"); v != "" {
+	if v := q.Get("limite"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > 100 {
 			return cur, ErrSolicitud("El límite debe estar entre 1 y 100.")
 		}
 		cur.Limite = n
 	}
-	if v := c.Consulta("despues"); v != "" {
-		if !reUUID.MatchString(v) {
+	if v := q.Get("despues"); v != "" {
+		if !EsID(v) {
 			return cur, ErrSolicitud("El cursor no es válido.")
 		}
 		cur.Despues = &v
