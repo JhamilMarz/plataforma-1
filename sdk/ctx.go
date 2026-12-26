@@ -62,8 +62,11 @@ func (c *Ctx) Tx(f func(tx Tx) error) error {
 const maxCuerpo = 1 << 20
 
 // Leer decodifica el cuerpo JSON en dest y rechaza campos desconocidos.
-func (c *Ctx) Leer(dest any) error {
-	d := json.NewDecoder(http.MaxBytesReader(c.w, c.r.Body, maxCuerpo))
+func (c *Ctx) Leer(dest any) error { return LeerJSON(c.w, c.r, dest) }
+
+// LeerJSON es Leer fuera de un módulo. Uso del anfitrión.
+func LeerJSON(w http.ResponseWriter, r *http.Request, dest any) error {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxCuerpo))
 	d.DisallowUnknownFields()
 	if err := d.Decode(dest); err != nil {
 		return ErrSolicitud("El cuerpo no es un JSON válido para esta operación.")

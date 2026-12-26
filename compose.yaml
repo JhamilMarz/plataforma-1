@@ -9,6 +9,7 @@ services:
       POSTGRES_PASSWORD: ${BD_SUPERUSUARIO_CLAVE:?}
       BD_MIGRADOR_CLAVE: ${BD_MIGRADOR_CLAVE:?}
       BD_APP_CLAVE: ${BD_APP_CLAVE:?}
+      BD_KEYCLOAK_CLAVE: ${BD_KEYCLOAK_CLAVE:?}
     ports: ["127.0.0.1:${BD_PUERTO:?}:5432"]
     volumes:
       - bd:/var/lib/postgresql
@@ -20,8 +21,84 @@ services:
       timeout: 3s
       retries: 60
 
+  # Cuentas y contraseñas. Escucha dentro y fuera en el mismo puerto.
+  keycloak:
+    image: keycloak/keycloak:26.8.4
+    command: start-dev
+    depends_on: { bd: { condition: service_healthy } }
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_CLAVE:?}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://bd:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${BD_KEYCLOAK_CLAVE:?}
+      KC_HTTP_PORT: ${KEYCLOAK_PUERTO:?}
+      KC_HOSTNAME: ${KEYCLOAK_URL:?}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+    ports: ["127.0.0.1:${KEYCLOAK_PUERTO:?}:${KEYCLOAK_PUERTO:?}"]
+    volumes: ["./infra/keycloak/temas:/opt/keycloak/themes:ro"]
+    mem_limit: 1536m
+    healthcheck:
+      # La imagen no trae curl.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+
+  # Buzón simulado: nada sale a internet.
+  correo:
+    image: axllent/mailpit:v1.35.1
+    environment: { MP_DISABLE_VERSION_CHECK: "true" }
+    ports: ["127.0.0.1:${SMTP_PUERTO:?}:1025", "127.0.0.1:${BUZON_PUERTO:?}:8025"]
+
+  # La plataforma completa, sin instalar Go ni Node:
+  #   docker compose --profile plataforma up --build
+  plataforma: &plataforma
+    profiles: [plataforma]
+    build:
+      context: .
+      dockerfile: infra/plataforma.Dockerfile
+    image: plataforma
+    command: [servir]
+    depends_on: { preparar: { condition: service_completed_successfully } }
+    environment: &entorno
+      ENTORNO: ${ENTORNO:?}
+      BD_APP_URL: postgres://plataforma_app:${BD_APP_CLAVE:?}@bd:5432/plataforma
+      PLATAFORMA_DIRECCION: 0.0.0.0:8080
+      PLATAFORMA_WEB: /web
+      PLATAFORMA_URL: http://localhost:8080
+      KEYCLOAK_URL: ${KEYCLOAK_URL:?}
+      KEYCLOAK_URL_INTERNA: http://keycloak:${KEYCLOAK_PUERTO:?}
+      KEYCLOAK_WEB_CLAVE: ${KEYCLOAK_WEB_CLAVE:?}
+      KEYCLOAK_CUENTAS_CLAVE: ${KEYCLOAK_CUENTAS_CLAVE:?}
+      KEYCLOAK_SMTP_SERVIDOR: ${KEYCLOAK_SMTP_SERVIDOR:?}
+      CLAVE_SESIONES: ${CLAVE_SESIONES:?}
+      SMTP_SERVIDOR: correo:1025
+      SMTP_REMITENTE: ${SMTP_REMITENTE:?}
+      GOOGLE_CLIENTE_ID: ${GOOGLE_CLIENTE_ID:-}
+      GOOGLE_CLIENTE_CLAVE: ${GOOGLE_CLIENTE_CLAVE:-}
+    ports: ["127.0.0.1:8080:8080"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  preparar:
+    <<: *plataforma
+    command: [preparar]
+    depends_on:
+      bd: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+      correo: { condition: service_started }
+    environment:
+      <<: *entorno
+      BD_MIGRADOR_URL: postgres://plataforma_migrador:${BD_MIGRADOR_CLAVE:?}@bd:5432/plataforma
+      KEYCLOAK_ADMIN_CLAVE: ${KEYCLOAK_ADMIN_CLAVE:?}
+    ports: []
+
   # Un módulo solo, sin instalar Go ni Node:
-  #   docker compose --profile modulo up --build
+  #   docker compose --profile modulo up --build bd modulo
   modulo:
     profiles: [modulo]
     build:

@@ -62,6 +62,13 @@ func Preparar(t testing.TB, m sdk.Modulo) *Entorno {
 
 func crearBase(t testing.TB, m sdk.Modulo) (dueno, app *pgxpool.Pool) {
 	t.Helper()
+	return CrearBase(t, func(ctx context.Context, url string) error { return anfitrion.Migrar(ctx, url, m) })
+}
+
+// CrearBase crea una base vacía, le aplica migrar y la borra al terminar la
+// prueba. Deja cargadas las variables de .env.test.
+func CrearBase(t testing.TB, migrar func(ctx context.Context, url string) error) (dueno, app *pgxpool.Pool) {
+	t.Helper()
 	cargarEnvTest(t)
 	ctx := context.Background()
 	migrador, appURL := os.Getenv("BD_MIGRADOR_URL"), os.Getenv("BD_APP_URL")
@@ -81,7 +88,7 @@ func crearBase(t testing.TB, m sdk.Modulo) (dueno, app *pgxpool.Pool) {
 		admin.Exec(ctx, "DROP DATABASE "+nombre+" WITH (FORCE)")
 		admin.Close(ctx)
 	})
-	if err := anfitrion.Migrar(ctx, conBase(t, migrador, nombre), m); err != nil {
+	if err := migrar(ctx, conBase(t, migrador, nombre)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := admin.Exec(ctx, `SELECT pg_advisory_unlock(727002)`); err != nil {

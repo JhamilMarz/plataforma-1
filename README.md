@@ -4,22 +4,36 @@ Base para varios negocios (consultorio, inventario, CRM...). Cada negocio es un
 módulo que se desarrolla y se prueba solo, sin login. Al integrarse recibe
 identidad, permisos y aislamiento por empresa.
 
-**Estado:** etapa 1 de 6. Existe el contrato de módulos y el módulo de prueba
-Productos, con identidad simulada. El login real llega en la etapa 2, así que
-esto todavía no se debe publicar en internet.
+**Estado:** etapa 2 de 6. Existen el contrato de módulos, el módulo de prueba
+Productos y el login por invitación. Las empresas y los permisos reales llegan
+en la etapa 3, así que esto todavía no se debe publicar en internet.
 
 ## Probarlo
 Solo con Docker:
 ```sh
 cp .env.example .env
-docker compose --profile modulo up --build
+docker compose --profile modulo up --build bd modulo   # un módulo, sin login
+docker compose --profile plataforma up --build         # la plataforma, con login
 ```
-Abre http://127.0.0.1:8080. La barra superior cambia de empresa y de rol.
+El módulo abre en http://127.0.0.1:8080 y la plataforma en http://localhost:8080.
+Corre uno a la vez, porque comparten el puerto.
+
+Para entrar a la plataforma, invítate como super admin:
+```sh
+docker compose run --rm plataforma super-admin tu@ejemplo.test
+```
+Los correos no salen a internet: llegan al buzón simulado, en
+http://localhost:8025. Google es opcional y se activa con [estos pasos](docs/google.md).
+
+Si ya tenías la base de una versión anterior, ejecuta antes `make reiniciar`.
+Borra los datos de desarrollo.
 
 ## Desarrollar
 Necesitas Docker, Go 1.27, Node 22.12 o superior, y `make`. En Windows, usa WSL.
 ```sh
 make dev MOD=productos        # recarga las pantallas al guardar
+make plataforma               # la plataforma, en http://localhost:5173
+make super-admin CORREO=...   # se invita a un super admin
 make verificar MOD=productos  # prueba un módulo
 make verificar                # prueba todo, igual que en CI
 make ayuda                    # muestra los demás comandos
