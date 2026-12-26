@@ -79,11 +79,14 @@ func LeerJSON(w http.ResponseWriter, r *http.Request, dest any) error {
 
 var reUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
+// EsID dice si v es un identificador válido.
+func EsID(v string) bool { return reUUID.MatchString(v) }
+
 // ParamID devuelve un identificador de la ruta, por ejemplo "id" en "/{id}".
 // Si no es un UUID devuelve ErrNoEncontrado.
 func (c *Ctx) ParamID(nombre string) (string, error) {
 	v := c.r.PathValue(nombre)
-	if !reUUID.MatchString(v) {
+	if !EsID(v) {
 		return "", ErrNoEncontrado()
 	}
 	return v, nil
@@ -113,7 +116,7 @@ func (c *Ctx) Cursor() (Cursor, error) {
 		cur.Limite = n
 	}
 	if v := c.Consulta("despues"); v != "" {
-		if !reUUID.MatchString(v) {
+		if !EsID(v) {
 			return cur, ErrSolicitud("El cursor no es válido.")
 		}
 		cur.Despues = &v

@@ -16,12 +16,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"plataforma/plataforma"
+	"plataforma/sdk"
 )
 
 const uso = `uso: plataforma <comando>
   preparar              aplica migraciones y configura Keycloak; se corre en cada despliegue
   servir                atiende peticiones
-  super-admin <correo>  invita a un super admin`
+  super-admin <correo>  invita a un super admin
+  empresa <dirección> <nombre> <correo> [módulos...]
+                        crea una empresa e invita a quien la administrará`
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -41,7 +44,7 @@ func ejecutar(ctx context.Context, args []string) error {
 	}
 	switch {
 	case args[0] == "preparar" && len(args) == 1:
-		return plataforma.Preparar(ctx, cfg)
+		return plataforma.Preparar(ctx, cfg, modulos()...)
 	case args[0] == "servir" && len(args) == 1:
 		return conPlataforma(ctx, cfg, func(p *plataforma.Plataforma) error { return servir(ctx, cfg, p) })
 	case args[0] == "super-admin" && len(args) == 2:
@@ -50,6 +53,18 @@ func ejecutar(ctx context.Context, args []string) error {
 				return err
 			}
 			fmt.Println("Invitación enviada. Vence en 7 días.")
+			return nil
+		})
+	case args[0] == "empresa" && len(args) >= 4:
+		return conPlataforma(ctx, cfg, func(p *plataforma.Plataforma) error {
+			_, err := p.CrearEmpresa(ctx, nil, plataforma.EmpresaNueva{Slug: args[1], Nombre: args[2], Administrador: args[3], Modulos: args[4:]})
+			if e, ok := errors.AsType[*sdk.Error](err); ok && len(e.Campos) > 0 {
+				return fmt.Errorf("%v", e.Campos)
+			}
+			if err != nil {
+				return err
+			}
+			fmt.Println("Empresa creada. La invitación vence en 7 días.")
 			return nil
 		})
 	}
@@ -62,7 +77,7 @@ func conPlataforma(ctx context.Context, cfg plataforma.Config, f func(*plataform
 		return err
 	}
 	defer bd.Close()
-	p, err := plataforma.Nueva(ctx, cfg, bd, slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	p, err := plataforma.Nueva(ctx, cfg, bd, slog.New(slog.NewJSONHandler(os.Stderr, nil)), modulos()...)
 	if err != nil {
 		return err
 	}

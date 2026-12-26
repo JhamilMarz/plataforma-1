@@ -49,7 +49,7 @@ func (p *Plataforma) abrirSesion(ctx context.Context, w http.ResponseWriter, usu
 			h, usuario, dobleFactor, p.cifrar([]byte(tok.RefreshToken), h), renovarEn(tok), d.inactividad, d.total); err != nil {
 			return err
 		}
-		return auditar(ctx, tx, &usuario, "sesion.iniciada", "")
+		return auditar(ctx, tx, evento{usuario: &usuario, accion: "sesion.iniciada"})
 	})
 	if err != nil {
 		return err
@@ -240,7 +240,13 @@ type respuestaYo struct {
 	Correo string `json:"correo"`
 	// SuperAdmin: "" si no lo es, "falta_codigo" si entró sin el código de
 	// verificación, o "activo".
-	SuperAdmin string `json:"super_admin"`
+	SuperAdmin string         `json:"super_admin"`
+	Empresas   []empresaBreve `json:"empresas"`
+}
+
+type empresaBreve struct {
+	Slug   string `json:"slug"`
+	Nombre string `json:"nombre"`
 }
 
 func (p *Plataforma) yo(w http.ResponseWriter, r *http.Request) error {
@@ -254,6 +260,10 @@ func (p *Plataforma) yo(w http.ResponseWriter, r *http.Request) error {
 		if s.DobleFactor {
 			y.SuperAdmin = "activo"
 		}
+	}
+	if y.Empresas, err = filas[empresaBreve](r.Context(), p.bd, `SELECT t.slug, t.nombre FROM plataforma.membresia m
+		JOIN plataforma.tenant t ON t.id = m.tenant_id WHERE m.usuario_id = $1 AND t.activa ORDER BY t.nombre`, s.UsuarioID); err != nil {
+		return err
 	}
 	return anfitrion.JSON(w, 200, y)
 }

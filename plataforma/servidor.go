@@ -26,19 +26,19 @@ import (
 var migraciones embed.FS
 
 // Migrar deja la base al día.
-func Migrar(ctx context.Context, url string) error {
-	return anfitrion.MigrarCon(ctx, url, []anfitrion.Esquema{{Nombre: "plataforma", Archivos: migraciones}})
+func Migrar(ctx context.Context, url string, modulos ...sdk.Modulo) error {
+	return anfitrion.MigrarCon(ctx, url, []anfitrion.Esquema{{Nombre: "plataforma", Archivos: migraciones}}, modulos...)
 }
 
 // Preparar aplica las migraciones y configura Keycloak. Se ejecuta en cada
 // despliegue, antes de arrancar. Es lo único que usa las claves de
 // administración.
-func Preparar(ctx context.Context, c Config) error {
+func Preparar(ctx context.Context, c Config, modulos ...sdk.Modulo) error {
 	clave := os.Getenv("KEYCLOAK_ADMIN_CLAVE")
 	if c.MigradorURL == "" || clave == "" {
 		return errors.New("preparar necesita BD_MIGRADOR_URL y KEYCLOAK_ADMIN_CLAVE")
 	}
-	if err := Migrar(ctx, c.MigradorURL); err != nil {
+	if err := Migrar(ctx, c.MigradorURL, modulos...); err != nil {
 		return err
 	}
 	return keycloak.Preparar(ctx, c.ajustesKeycloak(clave))
@@ -56,14 +56,23 @@ type Plataforma struct {
 	emisor      string
 	urlCierre   string
 	http        *http.Client
-	manejador   http.Handler
+	modulos     *anfitrion.Servidor
+	manifiestos []sdk.Manifiesto
+	// Correos por empresa, para que nadie use la plataforma para hacer spam.
+	limiteCorreos *limite
+	manejador     http.Handler
 }
 
 // Nueva se conecta a Keycloak y arma las rutas.
-func Nueva(ctx context.Context, c Config, bd *pgxpool.Pool, log *slog.Logger) (*Plataforma, error) {
+func Nueva(ctx context.Context, c Config, bd *pgxpool.Pool, log *slog.Logger, modulos ...sdk.Modulo) (*Plataforma, error) {
 	p := &Plataforma{cfg: c, bd: bd, log: log, fallos: anfitrion.Fallos{Log: log, Detallado: !c.EsProduccion()},
 		cuentas: keycloak.NuevasCuentas(c.KeycloakURLInterna, c.CuentasClave, c.URLPublica),
-		emisor:  c.KeycloakURL + "/realms/" + keycloak.Realm, http: &http.Client{Timeout: 10 * time.Second}}
+		emisor:  c.KeycloakURL + "/realms/" + keycloak.Realm, http: &http.Client{Timeout: 10 * time.Second}, limiteCorreos: nuevoLimite(50, time.Hour)}
+	var err error
+	if p.modulos, err = anfitrion.Nuevo(ctx, bd, p, p.fallos, modulos...); err != nil {
+		return nil, err
+	}
+	p.manifiestos = p.modulos.Manifiestos()
 
 	// El backend llega a Keycloak por la red interna, pero los tokens los
 	// firma con su dirección pública.
@@ -126,6 +135,8 @@ func (p *Plataforma) rutas() http.Handler {
 	poner("GET /api/yo", p.yo)
 	poner("POST /api/invitacion/ver", limitada(p.verInvitacion))
 	poner("POST /api/invitacion/aceptar", limitada(p.aceptarInvitacion))
+	p.rutasEquipo(poner)
+	mux.Handle("/api/t/", p.modulos)
 	poner("/api/", func(http.ResponseWriter, *http.Request) error { return sdk.ErrNoEncontrado() })
 	mux.HandleFunc("/", anfitrion.Pagina(p.cfg.Web))
 
@@ -151,7 +162,14 @@ type consulta interface {
 }
 
 // auditar registra lo que pasa en la plataforma, sin datos personales.
-func auditar(ctx context.Context, q consulta, usuario *string, accion, objeto string) error {
-	_, err := q.Exec(ctx, `INSERT INTO plataforma.auditoria (usuario_id, accion, objeto) VALUES ($1, $2, $3)`, usuario, accion, objeto)
+func auditar(ctx context.Context, q consulta, e evento) error {
+	_, err := q.Exec(ctx, `INSERT INTO plataforma.auditoria (usuario_id, tenant_id, accion, objeto) VALUES ($1, $2, $3, $4)`, e.usuario, e.tenant, e.accion, e.objeto)
 	return err
+}
+
+// evento es algo que pasó en la plataforma. usuario es nil si se hizo desde la
+// terminal, y tenant si no corresponde a una empresa.
+type evento struct {
+	usuario, tenant *string
+	accion, objeto  string
 }
