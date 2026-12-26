@@ -3,24 +3,27 @@ import { existsSync } from 'node:fs'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vite'
 
+// Con MOD=<id> arma un módulo solo; sin MOD, la plataforma completa.
 const raiz = fileURLToPath(new URL('..', import.meta.url))
 const mod = process.env.MOD ?? ''
 const entrada = `${raiz}modulos/${mod}/ui/index.ts`
-if (!/^[a-z_][a-z0-9_]*$/.test(mod) || !existsSync(entrada)) {
-  throw new Error(`Indica el módulo con MOD=<id>. No existe modulos/${mod}/ui/index.ts`)
+if (mod && (!/^[a-z_][a-z0-9_]*$/.test(mod) || !existsSync(entrada))) {
+  throw new Error(`No existe modulos/${mod}/ui/index.ts. Revisa MOD=<id>`)
 }
-const servidor = `http://${process.env.DEVKIT_DIRECCION ?? '127.0.0.1:8080'}`
+const direccion = mod ? process.env.DEVKIT_DIRECCION : process.env.PLATAFORMA_DIRECCION
+const servidor = `http://${direccion ?? '127.0.0.1:8080'}`
 
 export default defineConfig({
-  root: `${raiz}web/devkit`,
+  root: `${raiz}web/${mod ? 'devkit' : 'plataforma'}`,
   plugins: [svelte({ configFile: false })],
-  resolve: { alias: { '@plataforma/ui': `${raiz}web/ui/index.ts`, '@modulo': entrada } },
+  resolve: { alias: { '@plataforma/ui': `${raiz}web/ui/index.ts`, ...(mod && { '@modulo': entrada }) } },
   build: { outDir: `${raiz}web/dist`, emptyOutDir: true, assetsInlineLimit: 0 },
   server: {
-    host: '127.0.0.1',
+    // La plataforma usa localhost, que es la dirección registrada en Keycloak.
+    host: mod ? '127.0.0.1' : 'localhost',
     port: 5173,
     strictPort: true,
     fs: { allow: [raiz] },
-    proxy: { '/api': servidor, '/devkit/': servidor },
+    proxy: { '/api/': servidor, ...(mod ? { '/devkit/': servidor } : { '/auth/': servidor }) },
   },
 })

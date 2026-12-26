@@ -26,6 +26,18 @@ var reMigracion = regexp.MustCompile(`^\d{4}_[a-z0-9_]+\.sql$`)
 // Migrar deja la base al día: primero lo común y luego cada módulo. Se
 // conecta con el rol migrador, nunca con el de la aplicación.
 func Migrar(ctx context.Context, url string, modulos ...sdk.Modulo) error {
+	return MigrarCon(ctx, url, nil, modulos...)
+}
+
+// Esquema es un esquema de la propia plataforma. Sus migraciones están en la
+// carpeta "migraciones" y ellas mismas dan permisos a RolApp.
+type Esquema struct {
+	Nombre   string
+	Archivos fs.FS
+}
+
+// MigrarCon aplica también los esquemas de la plataforma, antes que los módulos.
+func MigrarCon(ctx context.Context, url string, esquemas []Esquema, modulos ...sdk.Modulo) error {
 	c, err := pgx.Connect(ctx, url)
 	if err != nil {
 		return err
@@ -49,6 +61,14 @@ func Migrar(ctx context.Context, url string, modulos ...sdk.Modulo) error {
 	}
 	if err := aplicar(ctx, c, "sdk", propias, "migraciones"); err != nil {
 		return err
+	}
+	for _, e := range esquemas {
+		if _, err := c.Exec(ctx, fmt.Sprintf(`CREATE SCHEMA IF NOT EXISTS %[1]s; GRANT USAGE ON SCHEMA %[1]s TO %[2]s`, e.Nombre, RolApp)); err != nil {
+			return fmt.Errorf("preparar %s: %w", e.Nombre, err)
+		}
+		if err := aplicar(ctx, c, e.Nombre, e.Archivos, "migraciones"); err != nil {
+			return err
+		}
 	}
 	for _, m := range modulos {
 		man, err := sdk.LeerManifiesto(m.Archivos())
