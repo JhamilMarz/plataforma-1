@@ -91,6 +91,15 @@ func Nuevo(ctx context.Context, bd *pgxpool.Pool, id Identidad, op Opciones, mod
 	return s, nil
 }
 
+// Manifiestos devuelve los de todos los módulos, ordenados por id.
+func (s *Servidor) Manifiestos() []sdk.Manifiesto {
+	var ms []sdk.Manifiesto
+	for _, id := range slices.Sorted(maps.Keys(s.modulos)) {
+		ms = append(ms, s.modulos[id].man)
+	}
+	return ms
+}
+
 // Rutas devuelve las rutas de un módulo.
 func (s *Servidor) Rutas(modulo string) []Ruta { return s.modulos[modulo].rutas }
 

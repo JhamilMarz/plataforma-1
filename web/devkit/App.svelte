@@ -20,8 +20,8 @@
   let vuelta = $state(0)
   const empresa = $derived(leerUrl(camino)?.empresa)
 
-  function navegar(destino: string) {
-    history.pushState(null, '', destino)
+  function navegar(destino: string, reemplazar = false) {
+    history[reemplazar ? 'replaceState' : 'pushState'](null, '', destino)
     camino = location.pathname
   }
   const inicio = (slug: string) => `/t/${slug}/m/${modulo.id}`
@@ -65,7 +65,7 @@
       </select>
     </label>
   </div>
-  {#key vuelta}<Marco modulos={[modulo]} {camino} {navegar} />{/key}
+  {#key vuelta}<Marco modulos={{ [modulo.id]: async () => ({ default: modulo }) }} {camino} {navegar} />{/key}
 {/if}
 
 <style>

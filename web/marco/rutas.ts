@@ -1,3 +1,8 @@
+import type { DefinicionModulo } from '@plataforma/ui'
+
+/** Los módulos instalados. Cada uno se carga la primera vez que se abre. */
+export type Registro = Record<string, () => Promise<{ default: DefinicionModulo }>>
+
 /** Busca la pantalla de una ruta. Una ruta fija gana a una con variables. */
 export function buscarPantalla<T>(pantallas: Record<string, T>, ruta: string): { pantalla: T; params: Record<string, string> } | null {
   const partes = segmentos(ruta)
@@ -21,8 +26,8 @@ function segmentos(ruta: string): string[] {
   return ruta.split('/').filter(Boolean)
 }
 
-/** Separa /t/{empresa}/m/{modulo}/{ruta}. */
-export function leerUrl(camino: string): { empresa: string; modulo: string; ruta: string } | null {
-  const m = /^\/t\/([^/]+)\/m\/([^/]+)(\/.*)?$/.exec(camino)
-  return m ? { empresa: m[1]!, modulo: m[2]!, ruta: m[3] ?? '/' } : null
+/** Separa /t/{empresa}/m/{modulo}/{ruta} y /t/{empresa}/{pagina}. */
+export function leerUrl(camino: string): { empresa: string; modulo: string; ruta: string; pagina: string } | null {
+  const m = /^\/t\/([^/]+)(?:\/m\/([^/]+)(\/.*)?|\/([^/]*))?$/.exec(camino)
+  return m ? { empresa: m[1]!, modulo: m[2] ?? '', ruta: m[3] ?? '/', pagina: m[4] ?? '' } : null
 }

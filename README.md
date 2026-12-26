@@ -4,9 +4,9 @@ Base para varios negocios (consultorio, inventario, CRM...). Cada negocio es un
 módulo que se desarrolla y se prueba solo, sin login. Al integrarse recibe
 identidad, permisos y aislamiento por empresa.
 
-**Estado:** etapa 2 de 6. Existen el contrato de módulos, el módulo de prueba
-Productos y el login por invitación. Las empresas y los permisos reales llegan
-en la etapa 3, así que esto todavía no se debe publicar en internet.
+**Estado:** etapa 3 de 6. Hay login por invitación, empresas, roles y módulos por
+empresa. Faltan el panel del super admin y la puesta en producción, así que
+esto todavía no se debe publicar en internet.
 
 ## Probarlo
 Solo con Docker:
@@ -18,9 +18,9 @@ docker compose --profile plataforma up --build         # la plataforma, con logi
 El módulo abre en http://127.0.0.1:8080 y la plataforma en http://localhost:8080.
 Corre uno a la vez, porque comparten el puerto.
 
-Para entrar a la plataforma, invítate como super admin:
+Para entrar a la plataforma, crea una empresa e invítate a administrarla:
 ```sh
-docker compose run --rm plataforma super-admin tu@ejemplo.test
+docker compose run --rm plataforma empresa andina "Comercial Andina" tu@ejemplo.test productos
 ```
 Los correos no salen a internet: llegan al buzón simulado, en
 http://localhost:8025. Google es opcional y se activa con [estos pasos](docs/google.md).
@@ -33,7 +33,7 @@ Necesitas Docker, Go 1.27, Node 22.12 o superior, y `make`. En Windows, usa WSL.
 ```sh
 make dev MOD=productos        # recarga las pantallas al guardar
 make plataforma               # la plataforma, en http://localhost:5173
-make super-admin CORREO=...   # se invita a un super admin
+make empresa SLUG=andina NOMBRE="Comercial Andina" CORREO=tu@ejemplo.test
 make verificar MOD=productos  # prueba un módulo
 make verificar                # prueba todo, igual que en CI
 make ayuda                    # muestra los demás comandos
@@ -56,6 +56,8 @@ Implementa el módulo dental a partir de la plantilla.
 Cambia solo archivos dentro de modulos/dental.
 Termina cuando "make verificar MOD=dental" pase sin fallos.
 ```
+
+Al terminar, `make modulos` lo registra en la plataforma.
 
 Las reglas del repositorio están en [AGENTS.md](AGENTS.md), y el contrato en
 [sdk/CONTRATO.md](sdk/CONTRATO.md).

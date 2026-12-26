@@ -5,7 +5,7 @@ MODULOS := $(notdir $(patsubst %/modulo.yaml,%,$(filter-out modulos/_plantilla/%
 PRUEBAS := docker compose --env-file .env.test -p plataforma-pruebas
 GITLEAKS := zricethezav/gitleaks:v8.30.1
 
-.PHONY: ayuda dev plataforma super-admin reiniciar nuevo tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker
+.PHONY: ayuda dev plataforma super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker
 
 ayuda: ## Muestra los comandos
 	@grep -hE '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
@@ -24,12 +24,18 @@ plataforma: .env node_modules/.listo ## Levanta la plataforma con login en http:
 super-admin: .env ## Invita a un super admin: make super-admin CORREO=ana@ejemplo.test
 	@set -a; . ./.env; set +a; go run ./cmd/plataforma super-admin "$(CORREO)"
 
+empresa: .env ## Crea una empresa: make empresa SLUG=andina NOMBRE="Comercial Andina" CORREO=ana@ejemplo.test
+	@set -a; . ./.env; set +a; go run ./cmd/plataforma empresa "$(SLUG)" "$(NOMBRE)" "$(CORREO)" $(or $(MOD),$(MODULOS))
+
 reiniciar: .env ## Borra la base de desarrollo, con todos sus datos
 	docker compose down -v
 
 nuevo: exigir-mod ## Crea un módulo desde la plantilla: make nuevo MOD=dental
 	@go run ./herramientas/nuevo $(MOD)
 	@go run ./herramientas/tipos $(MOD)
+
+modulos: ## Registra en la plataforma los módulos de modulos/
+	@go run ./herramientas/modulos
 
 tipos: exigir-mod ## Genera los tipos de las pantallas desde dominio/: make tipos MOD=productos
 	@go run ./herramientas/tipos $(MOD)
@@ -43,6 +49,7 @@ endif
 	@echo "Verificación completa, sin fallos."
 
 comun: bd-pruebas
+	@go run ./herramientas/modulos -comprobar
 	@test -z "$$(gofmt -l .)" || { echo "Falta formato, ejecuta gofmt -w en:"; gofmt -l .; exit 1; }
 	@go vet ./...
 	@go test ./sdk/... | { grep -v 'no test files' || true; }

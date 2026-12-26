@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"plataforma/plataforma/keycloak"
+	"plataforma/sdk"
 	"plataforma/sdk/conformidad"
 )
 
@@ -34,9 +35,9 @@ type entorno struct {
 
 var prepararKeycloak sync.Once
 
-func montar(t *testing.T) *entorno {
+func montar(t *testing.T, modulos ...sdk.Modulo) *entorno {
 	t.Helper()
-	dueno, app := conformidad.CrearBase(t, func(ctx context.Context, url string) error { return Migrar(ctx, url) })
+	dueno, app := conformidad.CrearBase(t, func(ctx context.Context, url string) error { return Migrar(ctx, url, modulos...) })
 	web := t.TempDir()
 	os.WriteFile(filepath.Join(web, "index.html"), []byte("<p>pantalla</p>"), 0o600)
 	t.Setenv("PLATAFORMA_WEB", web)
@@ -62,7 +63,7 @@ func montar(t *testing.T) *entorno {
 			}
 		}
 	})
-	p, err := Nueva(t.Context(), cfg, app, slog.New(slog.NewTextHandler(t.Output(), nil)))
+	p, err := Nueva(t.Context(), cfg, app, slog.New(slog.NewTextHandler(t.Output(), nil)), modulos...)
 	if err != nil {
 		t.Fatal(err)
 	}

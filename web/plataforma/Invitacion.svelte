@@ -3,7 +3,7 @@
   import Tarjeta from './Tarjeta.svelte'
   import { api } from './api.ts'
 
-  interface Datos { correo: string; nueva: boolean; super_admin: boolean }
+  interface Datos { correo: string; nueva: boolean; super_admin: boolean; empresa: string }
 
   const codigo = location.hash.slice(1)
   let datos = $state<Datos>()
@@ -45,7 +45,10 @@
   </Tarjeta>
 {:else if datos}
   <Tarjeta titulo="Acepta tu invitación">
-    <p>La cuenta será <strong>{datos.correo}</strong>.</p>
+    <p>
+      {#if datos.empresa}Te invitaron a <strong>{datos.empresa}</strong>.{/if}
+      {datos.nueva ? 'Tu cuenta será' : 'Entrarás con tu cuenta'} <strong>{datos.correo}</strong>.
+    </p>
     {#if error && !error.campos.nombre}<Aviso tipo="error">{error.message}</Aviso>{/if}
     {#if datos.nueva}
       <Campo etiqueta="Tu nombre" bind:valor={nombre} error={error?.campos.nombre} autocomplete="name" />

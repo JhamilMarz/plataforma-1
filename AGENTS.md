@@ -13,7 +13,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `sdk/conformidad/` | Pruebas que todo módulo debe pasar |
 | `modulos/_plantilla/` | Punto de partida de un módulo |
 | `modulos/productos/` | Módulo de prueba y ejemplo completo |
-| `plataforma/` | Login, sesiones e invitaciones. Los módulos no la importan |
+| `plataforma/` | Login, sesiones, empresas, equipos y roles. Los módulos no la importan |
 | `plataforma/keycloak/` | Toda la configuración de Keycloak, que `preparar` aplica |
 | `cmd/plataforma/` | El programa que se despliega |
 | `web/plataforma/` | Pantallas de la plataforma |
@@ -23,7 +23,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `web/estilos/tokens.css` | Colores, espacios y tipografía de todo el sistema |
 | `docs/decisiones/` | Por qué se eligió cada cosa |
 
-Las empresas, los permisos reales y el panel del super admin todavía no existen.
+El panel del super admin todavía no existe: las empresas se crean con `make empresa`.
 
 ## Comandos
 | Comando | Para qué |
@@ -31,6 +31,8 @@ Las empresas, los permisos reales y el panel del super admin todavía no existen
 | `make dev MOD=productos` | Abrir un módulo solo en http://127.0.0.1:5173 |
 | `make plataforma` | Abrir la plataforma con login en http://localhost:5173. Correos en http://localhost:8025 |
 | `make super-admin CORREO=x` | Invitar a un super admin |
+| `make empresa SLUG=x NOMBRE=x CORREO=x` | Crear una empresa con todos los módulos |
+| `make modulos` | Registrar en la plataforma un módulo nuevo |
 | `make verificar MOD=productos` | Probar un módulo mientras lo cambias |
 | `make verificar` | Probar todo, igual que en CI. Úsalo antes de un pull request |
 | `make nuevo MOD=dental` | Crear un módulo desde la plantilla |
@@ -45,7 +47,8 @@ Necesita la base de pruebas, que se levanta con `make bd-pruebas`.
    código de la plataforma ni de otros módulos.
 2. Cambia solo archivos dentro de `modulos/<id>/`.
 3. Si cambia una regla del negocio, actualiza `MODULO.md` y agrega su prueba.
-4. Termina cuando `make verificar MOD=<id>` pase sin fallos.
+4. Termina cuando `make verificar MOD=<id>` pase sin fallos. Si el módulo es
+   nuevo, `make modulos` lo registra en la plataforma.
 
 Si el contrato no alcanza, no lo rodees: explica qué falta y para qué. Se agrega
 al SDK solo cuando un módulo real lo necesita.

@@ -8,6 +8,7 @@ export interface Yo {
   nombre: string
   correo: string
   super_admin: '' | 'falta_codigo' | 'activo'
+  empresas: { slug: string; nombre: string }[]
 }
 
 export async function salir() {
