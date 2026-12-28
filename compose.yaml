@@ -32,7 +32,7 @@ services:
       RP_ID: localhost
       RP_ORIGIN: http://localhost:${RAUTHY_PUERTO:?}
       PG_PASSWORD: ${BD_IDENTIDAD_CLAVE:?}
-      ENC_KEYS: plataforma/${RAUTHY_CIFRADO:?}
+      ENC_KEYS: plataforma/${CLAVE_CUENTAS:?}
       ENC_KEY_ACTIVE: plataforma
       HQL_SECRET_RAFT: ${RAUTHY_CLAVE_INTERNA:?}
       HQL_SECRET_API: ${RAUTHY_CLAVE_INTERNA:?}

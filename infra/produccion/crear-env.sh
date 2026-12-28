@@ -13,7 +13,7 @@ umask 077
     echo "${n}_CLAVE=$(openssl rand -hex 32)" # Rauthy exige 64 caracteres
   done
   echo "RAUTHY_CLAVE_INTERNA=$(openssl rand -hex 32)"
-  echo "RAUTHY_CIFRADO=$(openssl rand -base64 32)"
+  echo "CLAVE_CUENTAS=$(openssl rand -base64 32)"
   echo "CLAVE_SESIONES=$(openssl rand -base64 32)"
 } > .env
 echo "Se creó infra/produccion/.env. Completa ahí el correo y RESPALDO_CLAVE_PUBLICA."

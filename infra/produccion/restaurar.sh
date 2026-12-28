@@ -14,7 +14,7 @@ if [ ! -e .env ]; then
   cp "$tmp/env" .env
   echo "Se recuperó .env del respaldo."
 fi
-for n in BD_SUPERUSUARIO_CLAVE BD_MIGRADOR_CLAVE BD_APP_CLAVE BD_IDENTIDAD_CLAVE IDENTIDAD_ADMIN_CLAVE IDENTIDAD_CUENTAS_CLAVE RAUTHY_CIFRADO CLAVE_SESIONES; do
+for n in BD_SUPERUSUARIO_CLAVE BD_MIGRADOR_CLAVE BD_APP_CLAVE BD_IDENTIDAD_CLAVE IDENTIDAD_ADMIN_CLAVE IDENTIDAD_CUENTAS_CLAVE CLAVE_CUENTAS CLAVE_SESIONES; do
   [ "$(grep "^$n=" .env)" = "$(grep "^$n=" "$tmp/env")" ] || { echo "$n de .env no coincide con la del respaldo."; exit 1; }
 done
 if [ "${CONFIRMAR:-}" != si ]; then
