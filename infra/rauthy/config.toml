@@ -1,0 +1,85 @@
+# Configuración de Rauthy, el proveedor de identidad liviano. Es la misma en
+# desarrollo, pruebas y producción. Lo que cambia entre ellas y los secretos
+# llegan por variables de entorno, desde compose.
+# Referencia: https://sebadob.github.io/rauthy/config/config.html
+
+[access]
+token_revoke_on_logout = true # cerrar la sesión también impide renovarla
+
+[bootstrap]
+# Los clientes se leen en cada arranque. Las claves de la API, solo la primera vez.
+bootstrap_dir = '/arranque'
+reconcile = true
+
+[cluster] # un solo servidor
+node_id = 1
+nodes = ['1 localhost:8100 localhost:8200']
+
+[database]
+hiqlite = false
+pg_host = 'bd'
+pg_user = 'rauthy'
+pg_db_name = 'rauthy'
+pg_max_conn = 5
+pg_tls = 'disable' # la red interna no sale del servidor
+
+[device_grant]
+
+[dynamic_clients]
+enable = false
+
+[email]
+sub_prefix = 'Plataforma'
+
+[events]
+notify_level_email = 'critical'
+disable_app_version_check = true
+
+# Argon2id. Cada contraseña que se comprueba usa 32 MB, de a una para que quepa
+# en un servidor de 512 MB. Keycloak acepta estas mismas contraseñas.
+[hashing]
+argon2_m_cost = 32768
+argon2_t_cost = 3
+argon2_p_cost = 2
+max_hash_threads = 1
+
+[i18n]
+filter_lang_common = ['es']
+
+[lifetimes]
+magic_link_pwd_first = '30m'
+magic_link_pwd_reset = '30m'
+refresh_token_lifetime = '8d' # la sesión más larga de la plataforma dura 7
+session_lifetime = '7d'
+session_timeout = '12h'
+
+[logging]
+level = 'warn'
+level_access = 'modifying'
+
+[server]
+scheme = 'http' # en producción, el proxy pone el https
+http_workers = 1
+metrics_enable = false
+swagger_ui_enable = false
+
+# Solo la plataforma crea cuentas, al aceptar una invitación.
+[user_registration]
+enable = false
+
+[user_values]
+given_name = 'hidden'
+family_name = 'hidden'
+birthdate = 'hidden'
+street = 'hidden'
+zip = 'hidden'
+city = 'hidden'
+country = 'hidden'
+phone = 'hidden'
+tz = 'hidden'
+self_service_email_change_deny = true
+
+# La passkey pide además huella, rostro o PIN, así que cuenta como dos factores.
+[webauthn]
+force_uv = true
+rp_name = 'Plataforma'

@@ -16,7 +16,7 @@ dev: exigir-mod .env node_modules/.listo ## Levanta un módulo solo, con recarga
 	go run ./modulos/$(MOD)/cmd/dev & MOD=$(MOD) npm run -s dev & wait -n
 
 plataforma: .env node_modules/.listo ## Levanta la plataforma con login en http://localhost:5173
-	@docker compose up -d --wait bd keycloak correo
+	@docker compose up -d --wait bd correo "$$(sed -n 's/^IDENTIDAD=//p' .env)"
 	@set -a; . ./.env; set +a; trap 'kill 0' EXIT; \
 	go build -o bin/plataforma ./cmd/plataforma && bin/plataforma preparar; \
 	bin/plataforma servir & npm run -s dev & wait -n
@@ -54,10 +54,11 @@ comun: bd-pruebas
 	@go vet ./...
 	@go test ./sdk/... | { grep -v 'no test files' || true; }
 
-# Incluye ingresos completos contra un Keycloak de prueba.
+# Ingresos completos contra los dos proveedores de identidad.
 plataforma-pruebas: node_modules/.listo
-	@$(PRUEBAS) up -d --wait bd keycloak correo 2>/dev/null || $(PRUEBAS) up -d --wait bd keycloak correo
+	@$(PRUEBAS) up -d --wait bd rauthy keycloak correo 2>/dev/null || $(PRUEBAS) up -d --wait bd rauthy keycloak correo
 	@go test ./plataforma/... ./cmd/... | { grep -v 'no test files' || true; }
+	@PROBAR_IDENTIDAD=keycloak go test ./plataforma
 	@npm run -s build -- --logLevel warn
 
 modulo-%:

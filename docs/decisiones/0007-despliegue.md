@@ -8,7 +8,7 @@ Fecha: 2026-12-28
 - **El servidor no compila.** GitHub publica la imagen y el despliegue se inicia
   a mano. Compilar necesita más memoria que atender.
 - **Solo el proxy se publica.** La base está en una red sin internet, y la
-  administración de Keycloak responde 404 desde afuera.
+  administración de las cuentas responde 404 desde afuera.
 - **Las claves de administración solo llegan a `preparar`,** que termina antes
   de atender. Quien tome el servidor web no las encuentra en su entorno.
 - **Los respaldos se cifran con una clave pública.** Quien entre al servidor no
@@ -20,9 +20,7 @@ Fecha: 2026-12-28
 Con Keycloak limitado a 600 MB, los cuatro servicios se probaron con un tope
 común de 720 MB: 1.500 ingresos seguidos sin fallos ni reinicios. En ese tope ya
 liberaban caché, así que 1 GB es el mínimo y necesita memoria de intercambio.
-
-Keycloak acepta contraseñas Argon2id creadas por otro sistema. Usar primero un
-proveedor más liviano no obligaría a restablecerlas al pasar a Keycloak.
+Con Rauthy, el tope común fue de 256 MB. Por eso es el que se usa: decisión 8.
 
 ## Límites
 - Un servidor es un punto único de falla. Para crecer, se separa la base y se

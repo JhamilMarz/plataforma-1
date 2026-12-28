@@ -1,6 +1,7 @@
 package plataforma
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
@@ -20,6 +21,7 @@ import (
 // que lo empezó, así que nadie puede terminarlo desde otro.
 type intento struct {
 	Estado, Nonce, Verificador, Volver string
+	Google                             bool
 	Vence                              time.Time
 }
 
@@ -27,27 +29,35 @@ const duraIntento = 30 * time.Minute
 
 var contextoIntento = []byte("ingreso")
 
-// entrar envía a Keycloak. ?metodo=google va directo a Google, y
-// ?metodo=codigo pide todo de nuevo, para usar el código de verificación.
+// entrar envía al proveedor de identidad. ?metodo=google va a Google, y
+// ?metodo=codigo pide todo de nuevo, para usar el segundo factor.
 func (p *Plataforma) entrar(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	i := intento{Estado: nuevoCodigo(), Nonce: nuevoCodigo(), Verificador: oauth2.GenerateVerifier(),
-		Volver: destinoSeguro(q.Get("volver")), Vence: time.Now().Add(duraIntento)}
+		Volver: destinoSeguro(q.Get("volver")), Google: q.Get("metodo") == "google" && p.cfg.GoogleID != "", Vence: time.Now().Add(duraIntento)}
+	con, err := p.ingresoDe(r.Context(), i)
+	if err != nil {
+		return err
+	}
 	b, err := json.Marshal(i)
 	if err != nil {
 		return err
 	}
 	p.ponerCookie(w, "ingreso", base64.RawURLEncoding.EncodeToString(p.cifrar(b, contextoIntento)), duraIntento)
 	op := []oauth2.AuthCodeOption{oidc.Nonce(i.Nonce), oauth2.S256ChallengeOption(i.Verificador)}
-	switch q.Get("metodo") {
-	case "google":
-		op = append(op, oauth2.SetAuthURLParam("kc_idp_hint", "google"))
-	case "codigo":
+	if q.Get("metodo") == "codigo" {
 		op = append(op, oauth2.SetAuthURLParam("prompt", "login"))
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, p.oauth.AuthCodeURL(i.Estado, op...), http.StatusSeeOther)
+	http.Redirect(w, r, con.oauth.AuthCodeURL(i.Estado, op...), http.StatusSeeOther)
 	return nil
+}
+
+func (p *Plataforma) ingresoDe(ctx context.Context, i intento) (*ingresoOIDC, error) {
+	if i.Google {
+		return p.conGoogle(ctx)
+	}
+	return p.ingreso, nil
 }
 
 // destinoSeguro acepta solo páginas de esta plataforma.
@@ -59,7 +69,7 @@ func destinoSeguro(v string) string {
 	return v
 }
 
-// retorno recibe a la persona desde Keycloak y abre su sesión. Los fallos se
+// retorno recibe a la persona de vuelta y abre su sesión. Los fallos se
 // muestran en la página de entrada con un aviso.
 func (p *Plataforma) retorno(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
@@ -77,33 +87,54 @@ func (p *Plataforma) retorno(w http.ResponseWriter, r *http.Request) error {
 	if q.Get("error") != "" {
 		return avisar("cancelado")
 	}
-	octx := oidc.ClientContext(ctx, p.http)
-	tok, err := p.oauth.Exchange(octx, q.Get("code"), oauth2.VerifierOption(i.Verificador))
+	con, err := p.ingresoDe(ctx, i)
 	if err != nil {
-		p.log.Warn("Keycloak rechazó un código de ingreso")
+		return err
+	}
+	octx := oidc.ClientContext(ctx, p.http)
+	tok, err := con.oauth.Exchange(octx, q.Get("code"), oauth2.VerifierOption(i.Verificador))
+	if err != nil {
+		p.log.Warn("el proveedor rechazó un código de ingreso")
 		return avisar("reintentar")
 	}
 	crudo, _ := tok.Extra("id_token").(string)
-	id, err := p.verificador.Verify(octx, crudo)
+	id, err := con.verificador.Verify(octx, crudo)
 	if err != nil || subtle.ConstantTimeCompare([]byte(id.Nonce), []byte(i.Nonce)) != 1 {
 		p.log.Warn("token de identidad inválido")
 		return avisar("reintentar")
 	}
-	var datos struct{ AMR []string }
+	var datos struct {
+		AMR        []string
+		Correo     string `json:"email"`
+		Verificado bool   `json:"email_verified"`
+	}
 	if err := id.Claims(&datos); err != nil {
 		return err
 	}
 
+	if i.Google && datos.Verificado {
+		// Quien ya aceptó una invitación puede entrar con el Google de ese
+		// mismo correo. Es seguro porque nadie se registra por su cuenta.
+		if _, err := p.bd.Exec(ctx, `INSERT INTO plataforma.identidad (emisor, sujeto, usuario_id)
+			SELECT $1, $2, id FROM plataforma.usuario WHERE correo = lower($3) AND activo AND NOT demo ON CONFLICT DO NOTHING`,
+			con.emisor, id.Subject, datos.Correo); err != nil {
+			return err
+		}
+	}
 	var usuario string
 	var superAdmin, activo bool
 	err = p.bd.QueryRow(ctx, `
 		SELECT u.id::text, u.super_admin, u.activo FROM plataforma.identidad i JOIN plataforma.usuario u ON u.id = i.usuario_id
-		WHERE i.emisor = $1 AND i.sujeto = $2`, p.emisor, id.Subject).Scan(&usuario, &superAdmin, &activo)
+		WHERE i.emisor = $1 AND i.sujeto = $2`, con.emisor, id.Subject).Scan(&usuario, &superAdmin, &activo)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
+	var cred *credencial
+	if !i.Google {
+		cred = &credencial{Refresh: tok.RefreshToken, ID: crudo, vence: tok.Expiry}
+	}
 	if !activo { // tampoco existe
-		p.cerrarEnKeycloak(ctx, tok.RefreshToken)
+		p.cerrarEnProveedor(ctx, cred)
 		return avisar("sin_cuenta")
 	}
 	// Al volver a entrar, la sesión anterior de este navegador ya no sirve.
@@ -116,7 +147,7 @@ func (p *Plataforma) retorno(w http.ResponseWriter, r *http.Request) error {
 	if superAdmin {
 		dura = duracionSuperAdmin
 	}
-	if err := p.abrirSesion(ctx, w, sesionNueva{usuario, slices.Contains(datos.AMR, "otp"), dura, tok}); err != nil {
+	if err := p.abrirSesion(ctx, w, sesionNueva{usuario, !i.Google && slices.Contains(datos.AMR, p.cfg.segundoFactor()), dura, cred}); err != nil {
 		return err
 	}
 	http.Redirect(w, r, i.Volver, http.StatusSeeOther)

@@ -2,6 +2,7 @@ package plataforma
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -12,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/oauth2"
 
-	"plataforma/plataforma/keycloak"
 	"plataforma/sdk/anfitrion"
 )
 
@@ -31,7 +31,7 @@ type sesion struct {
 	Nombre      string
 	Correo      string
 	SuperAdmin  bool // la cuenta es de super admin
-	DobleFactor bool // entró con el código de verificación
+	DobleFactor bool // entró con el segundo factor
 	Demo        bool
 }
 
@@ -39,7 +39,27 @@ type sesionNueva struct {
 	usuario     string
 	dobleFactor bool
 	duracion    duracion
-	token       *oauth2.Token // nil en la Demo, que no pasa por Keycloak
+	credencial  *credencial // nil en la Demo y con Google
+}
+
+// credencial es lo que dio el proveedor de identidad. Se guarda cifrada.
+type credencial struct {
+	Refresh string // renueva la sesión
+	ID      string // la cierra
+	vence   time.Time
+}
+
+func (p *Plataforma) cifrarCredencial(c credencial, h []byte) []byte {
+	b, _ := json.Marshal(c) // dos textos no pueden fallar
+	return p.cifrar(b, h)
+}
+
+func (p *Plataforma) descifrarCredencial(cifrado, h []byte) (c credencial, err error) {
+	b, err := p.descifrar(cifrado, h)
+	if err != nil {
+		return c, err
+	}
+	return c, json.Unmarshal(b, &c)
 }
 
 // abrirSesion crea la sesión y su cookie.
@@ -48,8 +68,8 @@ func (p *Plataforma) abrirSesion(ctx context.Context, w http.ResponseWriter, s s
 	h := huella(codigo)
 	var refresh []byte
 	renovar := time.Now().Add(s.duracion.total)
-	if s.token != nil {
-		refresh, renovar = p.cifrar([]byte(s.token.RefreshToken), h), renovarEn(s.token)
+	if s.credencial != nil {
+		refresh, renovar = p.cifrarCredencial(*s.credencial, h), renovarEn(s.credencial.vence)
 	}
 	err := pgx.BeginFunc(ctx, p.bd, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `
@@ -67,7 +87,7 @@ func (p *Plataforma) abrirSesion(ctx context.Context, w http.ResponseWriter, s s
 	return nil
 }
 
-func renovarEn(tok *oauth2.Token) time.Time { return tok.Expiry.Add(-time.Minute) }
+func renovarEn(vence time.Time) time.Time { return vence.Add(-time.Minute) }
 
 // sesionDe devuelve la sesión de la petición o anfitrion.ErrSinSesion.
 func (p *Plataforma) sesionDe(r *http.Request) (*sesion, error) {
@@ -107,8 +127,8 @@ func (p *Plataforma) sesionDe(r *http.Request) (*sesion, error) {
 	return s, nil
 }
 
-// renovar cambia el refresh token por uno nuevo, lo que confirma que Keycloak
-// aún acepta la sesión. Cada token sirve una sola vez: si otra petición ya lo
+// renovar cambia el refresh token por uno nuevo, lo que confirma que el
+// proveedor de identidad aún acepta la sesión. Cada token sirve una sola vez: si otra petición ya lo
 // está cambiando, esta sigue sin esperar.
 func (p *Plataforma) renovar(ctx context.Context, h []byte) (vigente bool, err error) {
 	vigente = true
@@ -121,31 +141,32 @@ func (p *Plataforma) renovar(ctx context.Context, h []byte) (vigente bool, err e
 		if err != nil {
 			return err
 		}
-		refresh, err := p.descifrar(cifrado, h)
+		cred, err := p.descifrarCredencial(cifrado, h)
 		if err != nil { // cambió CLAVE_SESIONES
 			vigente = false
 			return nil
 		}
-		tok, err := p.oauth.TokenSource(oidc.ClientContext(ctx, p.http), &oauth2.Token{RefreshToken: string(refresh)}).Token()
+		tok, err := p.ingreso.oauth.TokenSource(oidc.ClientContext(ctx, p.http), &oauth2.Token{RefreshToken: cred.Refresh}).Token()
 		if rechazo, ok := errors.AsType[*oauth2.RetrieveError](err); ok && rechazo.ErrorCode == "invalid_grant" {
 			vigente = false
 			return nil
 		}
 		if err != nil {
-			// Keycloak no responde. La sesión sigue, con sus propios
+			// El proveedor no responde. La sesión sigue, con sus propios
 			// límites, y se vuelve a intentar en un minuto.
-			p.log.Warn("no se pudo renovar una sesión con Keycloak")
+			p.log.Warn("no se pudo renovar una sesión con el proveedor de identidad", "motivo", motivoRenovar(err))
 			_, err = tx.Exec(ctx, `UPDATE plataforma.sesion SET renovar_en = now() + interval '1 minute' WHERE huella = $1`, h)
 			return err
 		}
+		cred.Refresh = tok.RefreshToken
 		_, err = tx.Exec(ctx, `UPDATE plataforma.sesion SET refresh = $2, renovar_en = $3 WHERE huella = $1`,
-			h, p.cifrar([]byte(tok.RefreshToken), h), renovarEn(tok))
+			h, p.cifrarCredencial(cred, h), renovarEn(tok.Expiry))
 		return err
 	})
 	return vigente, err
 }
 
-// cerrarSesion la borra aquí y en Keycloak, para que volver a entrar pida la
+// cerrarSesion la borra aquí y en el proveedor, para que volver a entrar pida la
 // contraseña.
 func (p *Plataforma) cerrarSesion(ctx context.Context, h []byte) error {
 	var cifrado []byte
@@ -156,25 +177,36 @@ func (p *Plataforma) cerrarSesion(ctx context.Context, h []byte) error {
 	if err != nil {
 		return err
 	}
-	if refresh, err := p.descifrar(cifrado, h); err == nil {
-		p.cerrarEnKeycloak(ctx, string(refresh))
+	if cred, err := p.descifrarCredencial(cifrado, h); err == nil {
+		p.cerrarEnProveedor(ctx, &cred)
 	}
 	return nil
 }
 
-func (p *Plataforma) cerrarEnKeycloak(ctx context.Context, refresh string) {
-	f := url.Values{"client_id": {keycloak.ClienteWeb}, "client_secret": {p.cfg.WebClave}, "refresh_token": {refresh}}
-	r, err := http.NewRequestWithContext(ctx, "POST", p.urlCierre, strings.NewReader(f.Encode()))
+// cerrarEnProveedor cierra allí la sesión. Keycloak la busca por el refresh
+// token y Rauthy por el token de identidad.
+func (p *Plataforma) cerrarEnProveedor(ctx context.Context, c *credencial) {
+	if c == nil {
+		return
+	}
+	f := url.Values{"id_token_hint": {c.ID}}
+	if !p.cfg.esRauthy() {
+		f = url.Values{"client_id": {clienteWeb}, "client_secret": {p.cfg.WebClave}, "refresh_token": {c.Refresh}}
+	}
+	r, err := http.NewRequestWithContext(ctx, "POST", p.ingreso.cierre, strings.NewReader(f.Encode()))
 	if err != nil {
 		return
 	}
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := p.http.Do(r)
 	if err != nil {
-		p.log.Warn("no se pudo cerrar una sesión en Keycloak")
+		p.log.Warn("no se pudo cerrar una sesión en el proveedor de identidad")
 		return
 	}
 	resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		p.log.Warn("el proveedor de identidad no cerró una sesión", "estado", resp.StatusCode)
+	}
 }
 
 // Limpiar cierra las sesiones vencidas y reinicia la Demo, hasta que ctx termine.
@@ -247,8 +279,8 @@ type respuestaYo struct {
 	ID     string `json:"id"`
 	Nombre string `json:"nombre"`
 	Correo string `json:"correo"`
-	// SuperAdmin: "" si no lo es, "falta_codigo" si entró sin el código de
-	// verificación, o "activo".
+	// SuperAdmin: "" si no lo es, "falta_codigo" si entró sin el segundo
+	// factor, o "activo".
 	SuperAdmin string         `json:"super_admin"`
 	Empresas   []empresaBreve `json:"empresas"`
 	// Soporte son las empresas con un acceso de soporte abierto.
@@ -283,4 +315,12 @@ func (p *Plataforma) yo(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return anfitrion.JSON(w, 200, y)
+}
+
+// motivoRenovar resume el fallo sin la respuesta, que puede traer datos.
+func motivoRenovar(err error) string {
+	if r, ok := errors.AsType[*oauth2.RetrieveError](err); ok {
+		return r.Response.Status + " " + r.ErrorCode
+	}
+	return "sin respuesta"
 }

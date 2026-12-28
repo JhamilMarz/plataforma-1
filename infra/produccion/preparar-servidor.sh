@@ -10,6 +10,17 @@ usuario=despliegue
 [ -s /root/.ssh/authorized_keys ] || [ -s "/home/$usuario/.ssh/authorized_keys" ] ||
   { echo "Agrega primero tu llave SSH al servidor."; exit 1; }
 
+# Primero la memoria de intercambio: en 512 MB, instalar la necesita.
+if [ -z "$(swapon --show --noheadings)" ]; then
+  fallocate -l 1G /swap
+  chmod 600 /swap
+  mkswap /swap >/dev/null
+  swapon /swap
+  grep -q '^/swap ' /etc/fstab || echo '/swap none swap sw 0 0' >> /etc/fstab
+fi
+echo 'vm.swappiness=10' > /etc/sysctl.d/90-plataforma.conf
+sysctl -q --system
+
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get upgrade -yq
@@ -49,16 +60,6 @@ Unattended-Upgrade::Automatic-Reboot "true";
 Unattended-Upgrade::Automatic-Reboot-Time "08:30";
 F
 timedatectl set-timezone UTC
-
-if [ -z "$(swapon --show --noheadings)" ]; then
-  fallocate -l 1G /swap
-  chmod 600 /swap
-  mkswap /swap >/dev/null
-  swapon /swap
-  grep -q '^/swap ' /etc/fstab || echo '/swap none swap sw 0 0' >> /etc/fstab
-fi
-echo 'vm.swappiness=10' > /etc/sysctl.d/90-plataforma.conf
-sysctl -q --system
 
 # Respaldo diario a las 3:00 de Bolivia, antes de reiniciar la Demo.
 cat > /etc/cron.d/plataforma <<F

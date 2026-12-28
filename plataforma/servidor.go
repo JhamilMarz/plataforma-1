@@ -4,20 +4,15 @@ import (
 	"context"
 	"embed"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
-	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"golang.org/x/oauth2"
 
-	"plataforma/plataforma/keycloak"
 	"plataforma/sdk"
 	"plataforma/sdk/anfitrion"
 )
@@ -30,18 +25,18 @@ func Migrar(ctx context.Context, url string, modulos ...sdk.Modulo) error {
 	return anfitrion.MigrarCon(ctx, url, []anfitrion.Esquema{{Nombre: "plataforma", Archivos: migraciones}}, modulos...)
 }
 
-// Preparar aplica las migraciones y configura Keycloak. Se ejecuta en cada
+// Preparar aplica las migraciones y configura el proveedor de
+// identidad. Se ejecuta en cada
 // despliegue, antes de arrancar. Es lo único que usa las claves de
 // administración.
 func Preparar(ctx context.Context, c Config, modulos ...sdk.Modulo) error {
-	clave := os.Getenv("KEYCLOAK_ADMIN_CLAVE")
-	if c.MigradorURL == "" || clave == "" {
-		return errors.New("preparar necesita BD_MIGRADOR_URL y KEYCLOAK_ADMIN_CLAVE")
+	if c.MigradorURL == "" {
+		return errors.New("preparar necesita BD_MIGRADOR_URL")
 	}
 	if err := Migrar(ctx, c.MigradorURL, modulos...); err != nil {
 		return err
 	}
-	return keycloak.Preparar(ctx, c.ajustesKeycloak(clave))
+	return c.prepararIdentidad(ctx)
 }
 
 // Plataforma atiende todas las peticiones.
@@ -50,11 +45,9 @@ type Plataforma struct {
 	bd          *pgxpool.Pool
 	log         *slog.Logger
 	fallos      anfitrion.Fallos
-	cuentas     *keycloak.Cuentas
-	oauth       oauth2.Config
-	verificador *oidc.IDTokenVerifier
-	emisor      string
-	urlCierre   string
+	cuentas     cuentas
+	ingreso     *ingresoOIDC
+	google      google
 	http        *http.Client
 	modulos     *anfitrion.Servidor
 	manifiestos []sdk.Manifiesto
@@ -64,11 +57,10 @@ type Plataforma struct {
 	manejador     http.Handler
 }
 
-// Nueva se conecta a Keycloak y arma las rutas.
+// Nueva se conecta al proveedor de identidad y arma las rutas.
 func Nueva(ctx context.Context, c Config, bd *pgxpool.Pool, log *slog.Logger, modulos ...sdk.Modulo) (*Plataforma, error) {
 	p := &Plataforma{cfg: c, bd: bd, log: log, fallos: anfitrion.Fallos{Log: log, Detallado: !c.EsProduccion()},
-		cuentas: keycloak.NuevasCuentas(c.KeycloakURLInterna, c.CuentasClave, c.URLPublica),
-		emisor:  c.KeycloakURL + "/realms/" + keycloak.Realm, http: &http.Client{Timeout: 10 * time.Second}, limiteCorreos: nuevoLimite(50, time.Hour)}
+		cuentas: c.cuentas(), http: clienteHTTP(), limiteCorreos: nuevoLimite(50, time.Hour)}
 	var err error
 	if p.modulos, err = anfitrion.Nuevo(ctx, bd, p, p.fallos, modulos...); err != nil {
 		return nil, err
@@ -82,26 +74,9 @@ func Nueva(ctx context.Context, c Config, bd *pgxpool.Pool, log *slog.Logger, mo
 		p.instalados[man.ID] = m
 	}
 
-	// El backend llega a Keycloak por la red interna, pero los tokens los
-	// firma con su dirección pública.
-	octx := oidc.InsecureIssuerURLContext(oidc.ClientContext(ctx, p.http), p.emisor)
-	prov, err := oidc.NewProvider(octx, c.KeycloakURLInterna+"/realms/"+keycloak.Realm)
-	if err != nil {
-		return nil, fmt.Errorf("conectar con Keycloak: %w", err)
-	}
-	var extra struct {
-		Cierre string `json:"end_session_endpoint"`
-	}
-	if err := prov.Claims(&extra); err != nil {
+	if p.ingreso, err = p.conectar(ctx); err != nil {
 		return nil, err
 	}
-	p.urlCierre = extra.Cierre
-	if resto, ok := strings.CutPrefix(p.urlCierre, c.KeycloakURL+"/"); ok {
-		p.urlCierre = c.KeycloakURLInterna + "/" + resto
-	}
-	p.oauth = oauth2.Config{ClientID: keycloak.ClienteWeb, ClientSecret: c.WebClave, Endpoint: prov.Endpoint(),
-		RedirectURL: c.URLPublica + "/auth/retorno", Scopes: []string{oidc.ScopeOpenID}}
-	p.verificador = prov.VerifierContext(oidc.ClientContext(context.Background(), p.http), &oidc.Config{ClientID: keycloak.ClienteWeb})
 	p.manejador = p.rutas()
 	return p, nil
 }
@@ -121,7 +96,7 @@ func (p *Plataforma) rutas() http.Handler {
 	}
 	// Lo que se puede pedir sin sesión tiene un límite por dirección. Es amplio
 	// porque una oficina entera suele compartir una; adivinar contraseñas lo
-	// frena Keycloak, por cuenta.
+	// frena el proveedor de identidad.
 	abierta := nuevoLimite(120, time.Minute)
 	limitada := func(f func(http.ResponseWriter, *http.Request) error) func(http.ResponseWriter, *http.Request) error {
 		return func(w http.ResponseWriter, r *http.Request) error {
@@ -162,13 +137,14 @@ func (p *Plataforma) rutas() http.Handler {
 	})
 }
 
-// opciones dice qué formas de entrar hay, para dibujar los botones.
+// opciones dice qué formas de entrar hay, para dibujar los botones. passkey
+// indica que el segundo factor es una passkey y no un código.
 func (p *Plataforma) opciones(w http.ResponseWriter, r *http.Request) error {
 	demo, err := p.hayDemo(r.Context())
 	if err != nil {
 		return err
 	}
-	return anfitrion.JSON(w, 200, map[string]bool{"google": p.cfg.GoogleID != "", "demo": demo})
+	return anfitrion.JSON(w, 200, map[string]bool{"google": p.cfg.GoogleID != "", "demo": demo, "passkey": p.cfg.esRauthy()})
 }
 
 // consulta es lo común a una conexión y a una transacción.

@@ -37,11 +37,10 @@ func TestInvitadoEntraConClave(t *testing.T) {
 	n.api("POST", "/api/invitacion/ver", map[string]string{"codigo": codigo}, 404, nil)
 	n.api("POST", "/api/invitacion/aceptar", entradaAceptar{Codigo: codigo, Nombre: "Ana", Metodo: "clave"}, 404, nil)
 
-	fin := e.crearClave(n, correo, claveBuena).contiene("Ya puedes entrar")
-	n.enlace(fin, "/auth/entrar")
+	e.crearClave(n, correo, claveBuena)
 
 	otro := e.navegador()
-	p := otro.enviar(otro.abrir("/auth/entrar?volver=/t/andina"), "username", correo, "password", claveBuena)
+	p := otro.identificarse(otro.abrir("/auth/entrar?volver=/t/andina"), correo, claveBuena)
 	otro.llega(p, "/t/andina")
 	var yo respuestaYo
 	otro.api("GET", "/api/yo", nil, 200, &yo)
@@ -49,10 +48,10 @@ func TestInvitadoEntraConClave(t *testing.T) {
 		t.Errorf("persona inesperada: %+v", yo)
 	}
 
-	// Salir cierra también la sesión de Keycloak: vuelve a pedir la clave.
+	// Salir cierra también la sesión del proveedor: vuelve a pedir la clave.
 	otro.api("POST", "/auth/salir", nil, 204, nil)
 	otro.api("GET", "/api/yo", nil, 401, nil)
-	if p := otro.abrir("/auth/entrar"); !strings.Contains(p.url.Path, "/realms/") {
+	if p := otro.continuar(otro.abrir("/auth/entrar")); strings.HasPrefix(p.url.String(), e.url) {
 		t.Errorf("entró sin pedir la contraseña: %s", p.url)
 	}
 }
@@ -61,11 +60,9 @@ func TestGoogleSoloConInvitacion(t *testing.T) {
 	e := montar(t)
 	entrarGoogle := func(correo string) (*navegador, pagina) {
 		n := e.navegador()
-		return n, n.enviar(n.abrir("/auth/entrar?metodo=google"), "username", correo, "password", claveBuena)
+		return n, n.enviar(n.abrir("/auth/entrar?metodo=google"), "correo", correo)
 	}
-	invitada, ajena := correoNuevo("google"), correoNuevo("ajena")
-	e.cuentaGoogle(invitada)
-	e.cuentaGoogle(ajena)
+	invitada, conClave := correoNuevo("google"), correoNuevo("clave")
 	if err := e.p.invitar(t.Context(), invitacion{correo: invitada}); err != nil {
 		t.Fatal(err)
 	}
@@ -74,16 +71,45 @@ func TestGoogleSoloConInvitacion(t *testing.T) {
 	if paso["url"] != "/auth/entrar?metodo=google" {
 		t.Errorf("paso inesperado: %v", paso)
 	}
-	n, p := entrarGoogle(invitada)
-	n.llega(p, "/")
-	n.api("GET", "/api/yo", nil, 200, nil)
-
-	n, p = entrarGoogle(ajena)
-	if strings.HasPrefix(p.url.String(), e.url) {
-		t.Errorf("una cuenta de Google sin invitación llegó a %s", p.url)
+	// Quien ya tiene contraseña también puede entrar con el Google de su correo.
+	e.alta(conClave)
+	for _, correo := range []string{invitada, conClave} {
+		for range 2 { // la segunda vez ya está enlazada
+			n, p := entrarGoogle(correo)
+			n.llega(p, "/")
+			var yo respuestaYo
+			n.api("GET", "/api/yo", nil, 200, &yo)
+			if yo.Correo != correo {
+				t.Errorf("entró como %s", yo.Correo)
+			}
+			n.api("POST", "/auth/salir", nil, 204, nil)
+			n.api("GET", "/api/yo", nil, 401, nil)
+		}
 	}
-	n.api("GET", "/api/yo", nil, 401, nil)
-	t.Log("mensaje para quien no tiene invitación:", p.texto())
+
+	rechazada := func(caso, correo string) {
+		t.Log(caso)
+		n, p := entrarGoogle(correo)
+		n.llega(p, "/entrar?aviso=sin_cuenta")
+		n.api("GET", "/api/yo", nil, 401, nil)
+	}
+	rechazada("sin invitación", correoNuevo("ajena"))
+	sinVerificar, suspendida := correoNuevo("sinverificar"), correoNuevo("suspendida")
+	e.alta(sinVerificar)
+	e.google.sinVerificar = sinVerificar
+	rechazada("correo que Google no verificó", sinVerificar)
+	e.alta(suspendida)
+	e.ejecutar(`UPDATE plataforma.usuario SET activo = false WHERE correo = $1`, suspendida)
+	rechazada("persona suspendida", suspendida)
+
+	// Con Google no se administra la plataforma, aunque la persona pueda.
+	e.ejecutar(`UPDATE plataforma.usuario SET super_admin = true WHERE correo = $1`, conClave)
+	n, _ := entrarGoogle(conClave)
+	var yo respuestaYo
+	n.api("GET", "/api/yo", nil, 200, &yo)
+	if yo.SuperAdmin == "activo" {
+		t.Error("entró como super admin sin segundo factor")
+	}
 }
 
 func TestNoRevelaQueCorreosExisten(t *testing.T) {
@@ -91,15 +117,20 @@ func TestNoRevelaQueCorreosExisten(t *testing.T) {
 	correo := correoNuevo("existe")
 	e.alta(correo)
 	n := e.navegador()
-	existe := n.entrar(correo, "incorrecta-123").contiene("Correo o contraseña incorrectos")
-	falta := n.entrar(correoNuevo("falta"), "incorrecta-123").contiene("Correo o contraseña incorrectos")
-	limpiar := regexp.MustCompile(`\S+@\S+`).ReplaceAllString
+	existe, falta := n.entrar(correo, "incorrecta-123"), n.entrar(correoNuevo("falta"), "incorrecta-123")
+	if strings.HasPrefix(existe.url.String(), e.url) || existe.Estado != falta.Estado {
+		t.Errorf("estados %d y %d", existe.Estado, falta.Estado)
+	}
+	if !e.p.cfg.esRauthy() {
+		existe.contiene("Correo o contraseña incorrectos")
+	}
+	limpiar := regexp.MustCompile(`\S+@\S+|"timestamp":\d+`).ReplaceAllString
 	if limpiar(existe.texto(), "") != limpiar(falta.texto(), "") {
 		t.Error("la respuesta cambia si el correo existe")
 	}
 	// No hay registro público.
 	if p := n.abrir("/auth/entrar"); strings.Contains(p.Cuerpo, "/registration") {
-		t.Error("Keycloak ofrece registrarse")
+		t.Error("el proveedor ofrece registrarse")
 	}
 }
 
@@ -120,7 +151,7 @@ func TestVidaDeLaSesion(t *testing.T) {
 	n := e.navegador()
 	n.llega(n.entrar(correo, claveBuena), "/")
 
-	// Renueva el token con Keycloak, también con peticiones simultáneas.
+	// Renueva el token con el proveedor, también con peticiones simultáneas.
 	refresh := func() []byte { return valor[[]byte](e, `SELECT refresh FROM plataforma.sesion`) }
 	for range 2 {
 		antes := refresh()
@@ -167,15 +198,15 @@ func TestVidaDeLaSesion(t *testing.T) {
 		}
 	}
 
-	// Una sesión cerrada en Keycloak se cierra aquí al renovar.
+	// Una sesión cerrada en el proveedor se cierra aquí al renovar.
 	n = e.navegador()
 	n.llega(n.entrar(correo, claveBuena), "/")
 	h := valor[[]byte](e, `SELECT huella FROM plataforma.sesion`)
-	claro, err := e.p.descifrar(refresh(), h)
+	claro, err := e.p.descifrarCredencial(refresh(), h)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.p.cerrarEnKeycloak(t.Context(), string(claro))
+	e.p.cerrarEnProveedor(t.Context(), &claro)
 	n.api("GET", "/api/yo", nil, 200, nil)
 	e.ejecutar(`UPDATE plataforma.sesion SET renovar_en = now()`)
 	n.api("GET", "/api/yo", nil, 401, nil)
@@ -201,7 +232,32 @@ func totp(secreto string, cuando time.Time) string {
 	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(h[o:])&0x7fffffff%1000000)
 }
 
-func TestSuperAdminNecesitaCodigo(t *testing.T) {
+// crearSegundoFactor sigue el correo que recibe un super admin y devuelve cómo
+// entra desde entonces: con una passkey en Rauthy, y con contraseña y código en
+// Keycloak.
+func (e *entorno) crearSegundoFactor(n *navegador, correo string) func(n *navegador, volver string) pagina {
+	e.t.Helper()
+	enlace := reEnlace.FindString(e.recibido(correo))
+	if e.p.cfg.esRauthy() {
+		l := n.crearLlave(enlace)
+		return func(n *navegador, volver string) pagina {
+			return n.entrarConLlave(n.abrir("/auth/entrar?metodo=codigo&volver="+volver), correo, l)
+		}
+	}
+	p := n.enlace(n.abrir(enlace), "action-token")
+	m := reSecreto.FindStringSubmatch(p.Cuerpo)
+	if m == nil {
+		e.t.Fatalf("no pidió configurar el código: %s", p.texto())
+	}
+	p = n.enviar(p, "totp", totp(m[1], time.Now()), "userLabel", "teléfono")
+	n.enviar(p, "password-new", claveBuena, "password-confirm", claveBuena).contiene("Ya puedes entrar")
+	return func(n *navegador, volver string) pagina {
+		p := n.identificarse(n.abrir("/auth/entrar?volver="+volver), correo, claveBuena)
+		return n.enviar(p, "otp", totp(m[1], time.Now().Add(30*time.Second)))
+	}
+}
+
+func TestSuperAdminNecesitaSegundoFactor(t *testing.T) {
 	e := montar(t)
 	correo := correoNuevo("super")
 	if err := e.p.InvitarSuperAdmin(t.Context(), " "+strings.ToUpper(correo)); err != nil {
@@ -209,14 +265,7 @@ func TestSuperAdminNecesitaCodigo(t *testing.T) {
 	}
 	n := e.navegador()
 	n.api("POST", "/api/invitacion/aceptar", entradaAceptar{Codigo: e.codigoInvitacion(correo), Nombre: "Ana", Metodo: "google"}, 200, nil)
-	// El enlace pide configurar el código y luego crear la contraseña.
-	p := n.enlace(n.abrir(reEnlace.FindString(e.recibido(correo))), "action-token")
-	m := reSecreto.FindStringSubmatch(p.Cuerpo)
-	if m == nil {
-		t.Fatalf("no pidió configurar el código: %s", p.texto())
-	}
-	p = n.enviar(p, "totp", totp(m[1], time.Now()), "userLabel", "teléfono")
-	n.enviar(p, "password-new", claveBuena, "password-confirm", claveBuena).contiene("Ya puedes entrar")
+	factor := e.crearSegundoFactor(n, correo)
 
 	// Desde entonces lo pide siempre, y con él se activa.
 	estado := func(n *navegador) string {
@@ -225,18 +274,24 @@ func TestSuperAdminNecesitaCodigo(t *testing.T) {
 		return yo.SuperAdmin
 	}
 	n = e.navegador()
-	p = n.entrar(correo, claveBuena)
-	p = n.enviar(p, "otp", totp(m[1], time.Now().Add(30*time.Second)))
-	n.llega(p, "/")
+	n.llega(factor(n, "/"), "/")
 	if s := estado(n); s != "activo" {
-		t.Errorf("super admin con código: %q", s)
+		t.Errorf("super admin con segundo factor: %q", s)
 	}
 	if h := valor[float64](e, `SELECT max(extract(epoch FROM inactividad))::float8 FROM plataforma.sesion`); h != 1800 {
 		t.Errorf("la sesión del super admin dura %v s sin uso", h)
 	}
+	if e.p.cfg.esRauthy() {
+		// La cuenta no tiene contraseña que se pueda adivinar o recuperar.
+		n = e.navegador()
+		if p := n.entrar(correo, claveBuena); strings.HasPrefix(p.url.String(), e.url) {
+			t.Error("entró con una contraseña")
+		}
+		return
+	}
 	// Recuperar la contraseña por correo no evita el código.
 	n = e.navegador()
-	p = n.enlace(n.abrir("/auth/entrar"), "reset-credentials")
+	p := n.enlace(n.abrir("/auth/entrar"), "reset-credentials")
 	n.enviar(p, "username", correo)
 	n = e.navegador()
 	p = n.abrir(reEnlace.FindString(e.recibido(correo)))

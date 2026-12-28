@@ -14,14 +14,14 @@ if [ ! -e .env ]; then
   cp "$tmp/env" .env
   echo "Se recuperó .env del respaldo."
 fi
-for n in BD_SUPERUSUARIO_CLAVE BD_MIGRADOR_CLAVE BD_APP_CLAVE BD_KEYCLOAK_CLAVE CLAVE_SESIONES; do
+for n in BD_SUPERUSUARIO_CLAVE BD_MIGRADOR_CLAVE BD_APP_CLAVE BD_IDENTIDAD_CLAVE IDENTIDAD_ADMIN_CLAVE IDENTIDAD_CUENTAS_CLAVE RAUTHY_CIFRADO CLAVE_SESIONES; do
   [ "$(grep "^$n=" .env)" = "$(grep "^$n=" "$tmp/env")" ] || { echo "$n de .env no coincide con la del respaldo."; exit 1; }
 done
 if [ "${CONFIRMAR:-}" != si ]; then
   read -rp "Se borrarán los datos actuales de este servidor. Escribe 'si' para seguir: " r
   [ "$r" = si ] || exit 1
 fi
-docker compose stop proxy plataforma keycloak
+docker compose stop proxy plataforma "$(sed -n 's/^COMPOSE_PROFILES=//p' .env)"
 docker compose up -d --wait bd
 # El usuario con el que se restaura ya existe y no se puede borrar.
 sed -E '/^(DROP ROLE IF EXISTS|CREATE ROLE) postgres;$/d' "$tmp/bases.sql" |

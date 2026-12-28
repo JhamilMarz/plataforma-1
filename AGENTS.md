@@ -14,7 +14,9 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `modulos/_plantilla/` | Punto de partida de un módulo |
 | `modulos/productos/` | Módulo de prueba y ejemplo completo |
 | `plataforma/` | Login, empresas, equipos, panel del super admin y Demo. Los módulos no la importan |
-| `plataforma/keycloak/` | Toda la configuración de Keycloak, que `preparar` aplica |
+| `plataforma/proveedor.go` | Quién guarda las cuentas: Rauthy o Keycloak, según `IDENTIDAD` |
+| `plataforma/rauthy/`, `infra/rauthy/` | Lo propio de Rauthy, el que se usa |
+| `plataforma/keycloak/` | Lo propio de Keycloak, que `preparar` aplica |
 | `cmd/plataforma/` | El programa que se despliega |
 | `web/plataforma/` | Pantallas de la plataforma |
 | `infra/keycloak/temas/` | Colores y textos de las pantallas de Keycloak |
@@ -38,7 +40,8 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `make nuevo MOD=dental` | Crear un módulo desde la plantilla |
 | `make tipos MOD=productos` | Regenerar `ui/tipos.gen.ts` al cambiar `dominio/` |
 
-Si cambias `plataforma/`: `make plataforma-pruebas`, que usa un Keycloak real.
+Si cambias `plataforma/`: `make plataforma-pruebas`, que usa un Rauthy y un
+Keycloak reales. Solo con Keycloak: `PROBAR_IDENTIDAD=keycloak go test ./plataforma`.
 Para una prueba suelta: `go test ./modulos/productos -run TestCicloDeVida`.
 Necesita la base de pruebas, que se levanta con `make bd-pruebas`.
 
@@ -65,5 +68,7 @@ al SDK solo cuando un módulo real lo necesita.
   valores ficticios.
 - Los colores se cambian en `web/estilos/tokens.css`, nunca en una pantalla. Las
   de Keycloak los copian en `infra/keycloak/temas/`.
-- Keycloak no se configura a mano: se cambia `plataforma/keycloak`.
+- Rauthy y Keycloak no se configuran a mano: se cambia `infra/rauthy`,
+  `plataforma/rauthy` o `plataforma/keycloak`. Un cambio de ingreso debe pasar
+  las pruebas con los dos.
 - Un pull request se integra solo con el CI en verde.

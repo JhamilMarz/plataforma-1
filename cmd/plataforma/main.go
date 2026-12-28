@@ -20,11 +20,12 @@ import (
 )
 
 const uso = `uso: plataforma <comando>
-  preparar              aplica migraciones y configura Keycloak; se corre en cada despliegue
+  preparar              aplica migraciones y configura las cuentas; se corre en cada despliegue
   servir                atiende peticiones
   super-admin <correo>  invita a un super admin
   empresa <dirección> <nombre> <correo> [módulos...]
-                        crea una empresa e invita a quien la administrará`
+                        crea una empresa e invita a quien la administrará
+  traer-cuentas         copia a Keycloak las cuentas de Rauthy (docs/despliegue.md)`
 
 func main() {
 	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -54,6 +55,12 @@ func ejecutar(ctx context.Context, args []string) error {
 			}
 			fmt.Println("Invitación enviada. Vence en 7 días.")
 			return nil
+		})
+	case args[0] == "traer-cuentas" && len(args) == 1:
+		return conPlataforma(ctx, cfg, func(p *plataforma.Plataforma) error {
+			traidas, sinClave, err := p.TraerCuentas(ctx, os.Getenv("RAUTHY_BD_URL"))
+			fmt.Printf("Cuentas copiadas: %d. Solo con passkey, que hay que invitar de nuevo: %d.\n", traidas, sinClave)
+			return err
 		})
 	case args[0] == "empresa" && len(args) >= 4:
 		return conPlataforma(ctx, cfg, func(p *plataforma.Plataforma) error {
