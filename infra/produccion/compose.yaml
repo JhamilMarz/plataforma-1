@@ -1,0 +1,130 @@
+# Producción: un solo servidor, en cualquier proveedor. Guía en docs/despliegue.md
+name: plataforma
+
+x-comun: &comun
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  # Lo único que se publica en internet. Pide y renueva los certificados.
+  proxy:
+    <<: *comun
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: { DOMINIO: "${DOMINIO:?ejecuta ./crear-env.sh}" }
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificados:/data
+    networks: [publica]
+    read_only: true
+    tmpfs: [/config]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 96m
+
+  bd:
+    <<: *comun
+    image: postgres:18-alpine
+    # Ajustada para poca memoria.
+    command: >-
+      postgres -c shared_buffers=${BD_MEMORIA:-48MB} -c max_connections=60 -c work_mem=2MB
+      -c maintenance_work_mem=32MB -c max_wal_size=256MB -c io_method=sync -c jit=off
+    environment:
+      ENTORNO: produccion
+      POSTGRES_PASSWORD: ${BD_SUPERUSUARIO_CLAVE:?}
+      BD_MIGRADOR_CLAVE: ${BD_MIGRADOR_CLAVE:?}
+      BD_APP_CLAVE: ${BD_APP_CLAVE:?}
+      BD_KEYCLOAK_CLAVE: ${BD_KEYCLOAK_CLAVE:?}
+    volumes:
+      - bd:/var/lib/postgresql
+      - ../postgres:/docker-entrypoint-initdb.d:ro
+    networks: [datos]
+    shm_size: 64m
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres -d plataforma
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  keycloak:
+    <<: *comun
+    image: keycloak/keycloak:26.8.4
+    command: start
+    depends_on: { bd: { condition: service_healthy } }
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_CLAVE:?}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://bd:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${BD_KEYCLOAK_CLAVE:?}
+      KC_DB_POOL_MAX_SIZE: "15"
+      KC_HOSTNAME: https://cuentas.${DOMINIO}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true" # el proxy pone el https
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_CACHE: local # una sola instancia
+    volumes: ["../keycloak/temas:/opt/keycloak/themes:ro"]
+    networks: [publica, datos]
+    cap_drop: [ALL]
+    mem_limit: ${KEYCLOAK_MEMORIA:-600m}
+    healthcheck:
+      # La imagen no trae curl.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  plataforma: &plataforma
+    <<: *comun
+    image: ${IMAGEN:?}
+    command: [servir]
+    depends_on: { preparar: { condition: service_completed_successfully } }
+    environment: &entorno
+      ENTORNO: produccion
+      GOMEMLIMIT: 100MiB
+      BD_APP_URL: postgres://plataforma_app:${BD_APP_CLAVE:?}@bd:5432/plataforma
+      PLATAFORMA_DIRECCION: 0.0.0.0:8080
+      PLATAFORMA_WEB: /web
+      PLATAFORMA_URL: https://${DOMINIO}
+      KEYCLOAK_URL: https://cuentas.${DOMINIO}
+      KEYCLOAK_URL_INTERNA: http://keycloak:8080
+      KEYCLOAK_WEB_CLAVE: ${KEYCLOAK_WEB_CLAVE:?}
+      KEYCLOAK_CUENTAS_CLAVE: ${KEYCLOAK_CUENTAS_CLAVE:?}
+      KEYCLOAK_SMTP_SERVIDOR: ${SMTP_SERVIDOR:?completa el correo en .env}
+      CLAVE_SESIONES: ${CLAVE_SESIONES:?}
+      SMTP_SERVIDOR: ${SMTP_SERVIDOR}
+      SMTP_REMITENTE: ${SMTP_REMITENTE:?completa el correo en .env}
+      SMTP_USUARIO: ${SMTP_USUARIO:?completa el correo en .env}
+      SMTP_CLAVE: ${SMTP_CLAVE:?completa el correo en .env}
+      GOOGLE_CLIENTE_ID: ${GOOGLE_CLIENTE_ID:-}
+      GOOGLE_CLIENTE_CLAVE: ${GOOGLE_CLIENTE_CLAVE:-}
+    networks: [publica, datos]
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 128m
+
+  # Corre en cada despliegue y termina. Solo aquí llegan las claves de
+  # administración, no al servidor que atiende a internet.
+  preparar:
+    <<: *plataforma
+    command: [preparar]
+    restart: "no"
+    depends_on:
+      bd: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    environment:
+      <<: *entorno
+      BD_MIGRADOR_URL: postgres://plataforma_migrador:${BD_MIGRADOR_CLAVE:?}@bd:5432/plataforma
+      KEYCLOAK_ADMIN_CLAVE: ${KEYCLOAK_ADMIN_CLAVE:?}
+    networks: [datos]
+
+networks:
+  publica:
+  datos: { internal: true } # sin salida ni entrada de internet
+
+volumes:
+  bd:
+  certificados:

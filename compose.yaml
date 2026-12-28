@@ -1,4 +1,4 @@
-# Desarrollo y pruebas. Producción tendrá su propio archivo (etapa 5).
+# Desarrollo y pruebas. Producción usa infra/produccion/compose.yaml.
 name: plataforma
 
 services:

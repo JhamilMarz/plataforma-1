@@ -5,7 +5,7 @@ MODULOS := $(notdir $(patsubst %/modulo.yaml,%,$(filter-out modulos/_plantilla/%
 PRUEBAS := docker compose --env-file .env.test -p plataforma-pruebas
 GITLEAKS := zricethezav/gitleaks:v8.30.1
 
-.PHONY: ayuda dev plataforma super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker
+.PHONY: ayuda dev plataforma super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker despliegue
 
 ayuda: ## Muestra los comandos
 	@grep -hE '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
@@ -84,6 +84,13 @@ bd-pruebas:
 
 secretos: ## Busca claves subidas por error en todo el historial
 	@docker run --rm -v "$(CURDIR):/repo:ro" $(GITLEAKS) git /repo --no-banner --redact
+
+despliegue: ## Revisa los archivos de producción, sin levantar nada
+	@for f in infra/produccion/*.sh; do bash -n $$f; done
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; cp -r infra "$$tmp/"; cd "$$tmp/infra/produccion"; rm -f .env; \
+	./crear-env.sh ejemplo.com >/dev/null; sed -i -E 's/^(SMTP_[A-Z]+)=$$/\1=x/' .env; docker compose config -q; \
+	docker run --rm -e DOMINIO=ejemplo.com -v "$$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
+	caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1
 
 docker: exigir-mod ## Construye la imagen de un módulo solo
 	docker build -f infra/modulo.Dockerfile --build-arg MOD=$(MOD) -t plataforma-modulo-$(MOD) .

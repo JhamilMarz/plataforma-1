@@ -1,5 +1,6 @@
-# La plataforma con todos sus módulos.
-FROM node:24-alpine AS web
+# La plataforma con todos sus módulos. Compila en la máquina que construye y
+# sirve para amd64 y arm64.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /src
 COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci --no-audit --no-fund
@@ -7,7 +8,7 @@ COPY web web
 COPY modulos modulos
 RUN npm run build
 
-FROM golang:1.27-alpine AS go
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS go
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -15,7 +16,8 @@ COPY sdk sdk
 COPY modulos modulos
 COPY plataforma plataforma
 COPY cmd cmd
-RUN CGO_ENABLED=0 go build -trimpath -ldflags=-s -o /plataforma ./cmd/plataforma
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=-s -o /plataforma ./cmd/plataforma
 
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=go /plataforma /plataforma

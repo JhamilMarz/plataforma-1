@@ -1,0 +1,20 @@
+{
+	admin off
+}
+
+{$DOMINIO} {
+	encode zstd gzip
+	reverse_proxy plataforma:8080 {
+		lb_try_duration 15s # espera mientras se actualiza
+	}
+}
+
+# Solo las pantallas para entrar. La administración de Keycloak no se publica.
+cuentas.{$DOMINIO} {
+	header Strict-Transport-Security max-age=31536000
+	@ingreso path /realms/plataforma/* /resources/*
+	handle @ingreso {
+		reverse_proxy keycloak:8080
+	}
+	respond 404
+}

@@ -18,6 +18,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `cmd/plataforma/` | El programa que se despliega |
 | `web/plataforma/` | Pantallas de la plataforma |
 | `infra/keycloak/temas/` | Colores y textos de las pantallas de Keycloak |
+| `infra/produccion/` | Despliegue en un servidor. Guía en `docs/despliegue.md` |
 | `web/ui/` | Componentes que usan las pantallas (`@plataforma/ui`) |
 | `web/marco/` | Menú y navegación comunes |
 | `web/estilos/tokens.css` | Colores, espacios y tipografía de todo el sistema |
@@ -33,6 +34,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `make modulos` | Registrar en la plataforma un módulo nuevo |
 | `make verificar MOD=productos` | Probar un módulo mientras lo cambias |
 | `make verificar` | Probar todo, igual que en CI. Úsalo antes de un pull request |
+| `make despliegue` | Revisar los archivos de producción |
 | `make nuevo MOD=dental` | Crear un módulo desde la plantilla |
 | `make tipos MOD=productos` | Regenerar `ui/tipos.gen.ts` al cambiar `dominio/` |
 
