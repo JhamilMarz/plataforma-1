@@ -34,6 +34,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `make verificar MOD=productos` | Probar un módulo mientras lo cambias |
 | `make verificar` | Probar todo, igual que en CI. Úsalo antes de un pull request |
 | `make nuevo MOD=dental` | Crear un módulo desde la plantilla |
+| `make paquete` | Juntar lo que necesita otra IA para crear un módulo sin ver el repositorio |
 | `make tipos MOD=productos` | Regenerar `ui/tipos.gen.ts` al cambiar `dominio/` |
 
 Si cambias `plataforma/`: `make plataforma-pruebas`, que usa un Keycloak real.

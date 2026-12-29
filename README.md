@@ -62,5 +62,9 @@ Termina cuando "make verificar MOD=dental" pase sin fallos.
 
 Al terminar, `make modulos` lo registra en la plataforma.
 
+Para usar una IA que no ve este repositorio, ejecuta `make paquete` y adjúntale
+`bin/paquete-modulo.md`. Copia lo que entregue en `modulos/<id>/`, léelo antes de
+ejecutarlo y sigue con `make tipos`, `make verificar` y `make modulos`.
+
 Las reglas del repositorio están en [AGENTS.md](AGENTS.md), y el contrato en
 [sdk/CONTRATO.md](sdk/CONTRATO.md).

@@ -5,7 +5,7 @@ MODULOS := $(notdir $(patsubst %/modulo.yaml,%,$(filter-out modulos/_plantilla/%
 PRUEBAS := docker compose --env-file .env.test -p plataforma-pruebas
 GITLEAKS := zricethezav/gitleaks:v8.30.1
 
-.PHONY: ayuda dev plataforma super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker
+.PHONY: ayuda dev plataforma super-admin reiniciar nuevo paquete modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker
 
 ayuda: ## Muestra los comandos
 	@grep -hE '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
@@ -33,6 +33,10 @@ reiniciar: .env ## Borra la base de desarrollo, con todos sus datos
 nuevo: exigir-mod ## Crea un módulo desde la plantilla: make nuevo MOD=dental
 	@go run ./herramientas/nuevo $(MOD)
 	@go run ./herramientas/tipos $(MOD)
+
+paquete: ## Crea bin/paquete-modulo.md, para que otra IA haga un módulo sin ver el repositorio
+	@mkdir -p bin && go run ./herramientas/paquete > bin/paquete-modulo.md
+	@echo "Listo: bin/paquete-modulo.md"
 
 modulos: ## Registra en la plataforma los módulos de modulos/
 	@go run ./herramientas/modulos
