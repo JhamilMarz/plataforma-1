@@ -1,0 +1,35 @@
+id: crm
+nombre: CRM
+version: 0.1.0
+sdk: 1
+permisos:
+  crm.ver: Ver los clientes y su propio trabajo
+  crm.editar: Registrar clientes, ventas, casos y tareas
+  crm.equipo: Ver, asignar y repartir el trabajo de todo el equipo
+  crm.eliminar: Eliminar clientes, ventas y casos
+  crm.configurar: Cambiar las etapas de venta, los mensajes listos, la moneda y las metas
+roles_sugeridos:
+  Encargado: [crm.ver, crm.editar, crm.equipo, crm.eliminar, crm.configurar]
+  Supervisor: [crm.ver, crm.editar, crm.equipo, crm.eliminar]
+  Vendedor: [crm.ver, crm.editar]
+  Atención al cliente: [crm.ver, crm.editar]
+  Consulta: [crm.ver, crm.equipo]
+menu:
+  - {texto: Inicio, ruta: /, permiso: crm.ver}
+  - {texto: Ventas, ruta: /ventas, permiso: crm.ver}
+  - {texto: Clientes, ruta: /clientes, permiso: crm.ver}
+  - {texto: Atención, ruta: /casos, permiso: crm.ver}
+  - {texto: Tareas, ruta: /tareas, permiso: crm.ver}
+  - {texto: Equipo, ruta: /equipo, permiso: crm.equipo}
+  - {texto: Reportes, ruta: /reportes, permiso: crm.ver}
+  - {texto: Ajustes, ruta: /ajustes, permiso: crm.configurar}
+tablas:
+  - {nombre: ajuste, datos_sensibles: false}
+  - {nombre: integrante, datos_sensibles: false}
+  - {nombre: etapa, datos_sensibles: false}
+  - {nombre: contacto, datos_sensibles: false}
+  - {nombre: oportunidad, datos_sensibles: false}
+  - {nombre: cotizacion, datos_sensibles: false}
+  - {nombre: caso, datos_sensibles: false}
+  - {nombre: tarea, datos_sensibles: false}
+  - {nombre: seguimiento, datos_sensibles: false}

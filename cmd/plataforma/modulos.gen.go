@@ -2,6 +2,7 @@
 package main
 
 import (
+	"plataforma/modulos/crm"
 	"plataforma/modulos/inventario"
 	"plataforma/modulos/musica"
 	"plataforma/modulos/productos"
@@ -9,5 +10,5 @@ import (
 )
 
 func modulos() []sdk.Modulo {
-	return []sdk.Modulo{inventario.Nuevo(), musica.Nuevo(), productos.Nuevo()}
+	return []sdk.Modulo{crm.Nuevo(), inventario.Nuevo(), musica.Nuevo(), productos.Nuevo()}
 }
