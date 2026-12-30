@@ -22,6 +22,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `plataforma/keycloak/` | Lo propio de Keycloak, que `preparar` aplica |
 | `cmd/plataforma/` | El programa que se despliega |
 | `web/plataforma/` | Pantallas de la plataforma |
+| `web/plataforma/portada/` | Portada pública. Los textos en los tres idiomas están en `textos.ts` |
 | `infra/keycloak/temas/` | Colores y textos de las pantallas de Keycloak |
 | `web/ui/` | Componentes que usan las pantallas (`@plataforma/ui`). Guía en `web/ui/README.md` |
 | `web/catalogo/` | Un ejemplo funcionando de cada componente |
