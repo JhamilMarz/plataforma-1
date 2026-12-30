@@ -1,4 +1,5 @@
-import { cantidad, dinero } from './numeros.ts'
+import { dinero } from './dinero.ts'
+import { cantidad } from './numeros.ts'
 import type { Orden } from './tipos.gen.ts'
 
 // Cómo se llama cada cosa en pantalla. Ventas y compras comparten pantallas:
@@ -52,7 +53,7 @@ export const cuando = (instante: string) => momentos.format(new Date(instante))
 /** Abre WhatsApp con el texto escrito. Sin código de país, la persona elige a quién. */
 export const enlaceWhatsApp = (telefono: string, texto: string) => `https://wa.me/${telefono.startsWith('+') ? telefono.replace(/\D/g, '') : ''}?text=${encodeURIComponent(texto)}`
 
-export function whatsapp(empresa: { nombre: string }, tipo: Tipo, o: Orden) {
+export function whatsapp(empresa: { nombre: string; moneda: string }, tipo: Tipo, o: Orden) {
   return enlaceWhatsApp(o.contacto_telefono, [
     `${empresa.nombre}: ${o.estado === 'borrador' ? 'cotización' : TIPOS[tipo].una} ${numeroDe(tipo, o.numero)}`,
     ...o.lineas.map((l) => `• ${cantidad(l.cantidad)} ${l.unidad} ${l.descripcion}: ${dinero(empresa, l.importe)}`),

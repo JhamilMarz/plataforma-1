@@ -46,24 +46,38 @@ func Entrar(tx sdk.Tx, u sdk.Usuario) error {
 	return nil
 }
 
+// Sumar agrega al equipo a quienes la empresa dio acceso y todavía no abrieron
+// el CRM, para poder asignarles trabajo desde el primer día.
+// Van en orden, para que dos personas que entran a la vez no se bloqueen.
+func Sumar(tx sdk.Tx, us []sdk.Usuario) error {
+	ids, nombres := make([]string, len(us)), make([]string, len(us))
+	for i, u := range us {
+		ids[i], nombres[i] = u.ID, u.Nombre
+	}
+	_, err := tx.Ejecutar(`
+		INSERT INTO crm.integrante (usuario_id, nombre) SELECT * FROM unnest($1::text[]::uuid[], $2::text[])
+		ORDER BY 1 ON CONFLICT DO NOTHING`, ids, nombres)
+	return err
+}
+
 // Base devuelve los ajustes, las etapas y el equipo.
 func Base(tx sdk.Tx) (b dominio.Base, err error) {
 	b.Motivos, b.Origenes = dominio.Motivos, dominio.Origenes
 	type ajustes struct {
-		Moneda, CodigoPais           string
+		CodigoPais                   string
 		DiasCotizacion, DiasInactivo int
 		Plantillas                   []dominio.Plantilla
 	}
 	// Sin fila todavía, los valores con que se crearía.
-	a := ajustes{Moneda: "$", DiasCotizacion: 3, DiasInactivo: 90, Plantillas: dominio.PlantillasIniciales}
-	filas, err := sdk.Filas[ajustes](tx, `SELECT moneda, codigo_pais, dias_cotizacion, dias_inactivo, plantillas FROM crm.ajuste`)
+	a := ajustes{DiasCotizacion: 3, DiasInactivo: 90, Plantillas: dominio.PlantillasIniciales}
+	filas, err := sdk.Filas[ajustes](tx, `SELECT codigo_pais, dias_cotizacion, dias_inactivo, plantillas FROM crm.ajuste`)
 	if err != nil {
 		return b, err
 	}
 	if len(filas) > 0 {
 		a = filas[0]
 	}
-	b.Moneda, b.CodigoPais, b.DiasCotizacion, b.DiasInactivo, b.Plantillas = a.Moneda, a.CodigoPais, a.DiasCotizacion, a.DiasInactivo, a.Plantillas
+	b.CodigoPais, b.DiasCotizacion, b.DiasInactivo, b.Plantillas = a.CodigoPais, a.DiasCotizacion, a.DiasInactivo, a.Plantillas
 	if b.Etapas, err = sdk.Filas[dominio.Etapa](tx, `SELECT id::text, nombre, probabilidad FROM crm.etapa ORDER BY orden, id`); err != nil {
 		return b, err
 	}
@@ -76,8 +90,8 @@ func Base(tx sdk.Tx) (b dominio.Base, err error) {
 func GuardarAjustes(tx sdk.Tx, d dominio.DatosAjustes) error {
 	// De a uno por vez, para que dos cambios no mezclen sus etapas.
 	if _, err := tx.Ejecutar(`
-		UPDATE crm.ajuste SET moneda = $1, codigo_pais = $2, dias_cotizacion = $3, dias_inactivo = $4, plantillas = $5::text::jsonb`,
-		d.Moneda, d.CodigoPais, d.DiasCotizacion, d.DiasInactivo, aJSON(d.Plantillas)); err != nil {
+		UPDATE crm.ajuste SET codigo_pais = $1, dias_cotizacion = $2, dias_inactivo = $3, plantillas = $4::text::jsonb`,
+		d.CodigoPais, d.DiasCotizacion, d.DiasInactivo, aJSON(d.Plantillas)); err != nil {
 		return err
 	}
 	quedan := []string{}

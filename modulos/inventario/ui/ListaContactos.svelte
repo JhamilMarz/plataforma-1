@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Aviso, Buscador, Cabecera, Paginador, Pestanas, Tabla, Vacio, crearLista, type ContextoModulo, type Pagina } from '@plataforma/ui'
   import EditarContacto from './EditarContacto.svelte'
-  import { dinero } from './numeros.ts'
+  import { dinero } from './dinero.ts'
   import { TIPOS, type Tipo } from './textos.ts'
   import type { Contacto } from './tipos.gen.ts'
   let { m, tipo }: { m: ContextoModulo; tipo: Tipo } = $props()

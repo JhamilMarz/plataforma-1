@@ -1,8 +1,9 @@
 <!-- Una cita con lo que se puede hacer: avanzar su estado, atender, avisar. -->
 <script lang="ts">
   import { Aviso, Boton, Estado, Icono, Menu, comoError, escribirFecha, type ContextoModulo, type Opcion } from '@plataforma/ui'
+  import { type Base } from './base.ts'
   import { ESTADOS, hora, whatsapp } from './comun.ts'
-  import type { Base, Cita } from './tipos.gen.ts'
+  import type { Cita } from './tipos.gen.ts'
   let { m, base, cita, alCambiar, alEditar, alCerrar }: { m: ContextoModulo; base: Base; cita: Cita; alCambiar: (c: Cita) => void; alEditar: () => void; alCerrar: () => void } = $props()
 
   let ventana: HTMLDialogElement

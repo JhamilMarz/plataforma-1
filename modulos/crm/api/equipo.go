@@ -8,10 +8,17 @@ import (
 	"plataforma/sdk"
 )
 
-// entrar registra a la persona en el equipo la primera vez que abre el CRM. No
-// se audita, porque no cambia ningún dato del negocio.
+// entrar pone al día el equipo cuando alguien abre el CRM. No se audita,
+// porque no cambia ningún dato del negocio.
 func entrar(c *sdk.Ctx) error {
+	equipo, err := c.Equipo(ver)
+	if err != nil {
+		return err
+	}
 	return c.Tx(func(tx sdk.Tx) error {
+		if err := datos.Sumar(tx, equipo); err != nil {
+			return err
+		}
 		if err := datos.Entrar(tx, c.Usuario()); err != nil {
 			return err
 		}

@@ -2,7 +2,8 @@
 <script lang="ts">
   import { Area, Aviso, Boton, Cabecera, Campo, Cargando, Estado, Paginador, Panel, Tabla, Ventana, comoError, crearFormulario, crearLista, hoy, largo, notificar, requerido, type ContextoModulo, type Pagina } from '@plataforma/ui'
   import FichaTurno from './FichaTurno.svelte'
-  import { decimal, dinero, editable, enviar } from './numeros.ts'
+  import { dinero } from './dinero.ts'
+  import { decimal, editable, enviar } from './numeros.ts'
   import { cuando } from './textos.ts'
   import type { FichaTurno as Ficha, MiCaja, Turno } from './tipos.gen.ts'
 

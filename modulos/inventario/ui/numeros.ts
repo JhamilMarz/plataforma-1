@@ -42,21 +42,6 @@ export const redondear = (n: number, decimales: number) => {
 const cantidades = new Intl.NumberFormat('es', { maximumFractionDigits: 3, useGrouping: 'always' })
 export const cantidad = (v: string | number) => cantidades.format(Number(v))
 
-const monedas = new Map<string, Intl.NumberFormat>()
-/** Escribe dinero en la moneda de la empresa. Sin moneda, solo el número. */
-export function dinero(empresa: object, v: string | number): string {
-  const moneda = 'moneda' in empresa && typeof empresa.moneda === 'string' ? empresa.moneda : ''
-  let f = monedas.get(moneda)
-  if (!f) {
-    const comun = { useGrouping: 'always' } as const
-    f = moneda
-      ? new Intl.NumberFormat('es', { ...comun, style: 'currency', currency: moneda, currencyDisplay: 'narrowSymbol' })
-      : new Intl.NumberFormat('es', { ...comun, minimumFractionDigits: 2, maximumFractionDigits: 2 })
-    monedas.set(moneda, f)
-  }
-  return f.format(Number(v))
-}
-
 /** Regla de crearFormulario que acepta coma o punto decimal. */
 export const decimal = (decimales: number) => (v: unknown) => {
   const t = String(v ?? '').trim()

@@ -3,7 +3,8 @@
   import { Area, Aviso, Boton, Cabecera, Campo, Cargando, Fecha, Icono, Seleccion, SeleccionBuscable, comoError, hoy, notificar, type ContextoModulo, type Pagina } from '@plataforma/ui'
   import BuscarProducto from './BuscarProducto.svelte'
   import EditarContacto from './EditarContacto.svelte'
-  import { cantidad, centavos, dinero, editable, enviar } from './numeros.ts'
+  import { dinero } from './dinero.ts'
+  import { cantidad, centavos, editable, enviar } from './numeros.ts'
   import { MEDIOS, TIPOS, numeroDe, type Tipo } from './textos.ts'
   import type { Almacen, Contacto, DatosOrden, Encontrado, Orden, Sugerencia } from './tipos.gen.ts'
 

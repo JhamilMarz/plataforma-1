@@ -1,7 +1,8 @@
 <script lang="ts">
   import { Aviso, Boton, Cabecera, Cargando, Detalle, Fecha, Indicador, Panel, Pestanas, Tabla, Tablero, comoError, hoy, sumarDias, type ContextoModulo } from '@plataforma/ui'
   import { descargar, paraExcel } from './archivos.ts'
-  import { cantidad, dinero } from './numeros.ts'
+  import { dinero } from './dinero.ts'
+  import { cantidad } from './numeros.ts'
   import { medio } from './textos.ts'
   import type { ReporteDinero, ReporteVentas, ValorCategoria } from './tipos.gen.ts'
 

@@ -2,9 +2,10 @@
      odontograma. -->
 <script lang="ts">
   import { Area, Aviso, Boton, Cabecera, Campo, Cargando, Fecha, Seleccion, SeleccionBuscable, comoError, escribirFecha, notificar, sumarMeses, type ContextoModulo, type ErrorApi, type Pagina } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import Lineas, { nuevaFila, paraEnviar, type Fila } from './Lineas.svelte'
-  import { conDescuento, dinero, pedirBase } from './comun.ts'
-  import type { Base, Clinica, Paciente, PresupuestoCompleto } from './tipos.gen.ts'
+  import { conDescuento, dinero } from './comun.ts'
+  import type { Clinica, Paciente, PresupuestoCompleto } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   // svelte-ignore state_referenced_locally
@@ -63,7 +64,7 @@
     return Object.values(grupos).map((g) => nuevaFila(g.t, String(g.pieza), g.caras))
   }
   const buscar = async (q: string) => (await m.api.get<Pagina<Paciente>>('/pacientes', { q, limite: 20 })).items.map((p) => ({ id: p.id, texto: p.nombre, detalle: p.documento || p.telefono }))
-  const moneda = $derived(base?.ajustes.moneda ?? '')
+  const moneda = $derived(base?.moneda ?? '')
   const total = $derived(filas.reduce((s, f) => s + (conDescuento(f.precio, descuento) || 0), 0) / 100)
   const cuota = $derived((total - Number(inicial || 0)) / Number(cuotas))
 

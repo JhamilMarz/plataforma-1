@@ -2,7 +2,8 @@
   import { Aviso, Boton, Buscador, Cabecera, Estado, Menu, Paginador, Pestanas, Tabla, Vacio, comoError, crearLista, notificar, type ContextoModulo, type Pagina } from '@plataforma/ui'
   import { descargar, paraExcel } from './archivos.ts'
   import Foto from './Foto.svelte'
-  import { cantidad, dinero } from './numeros.ts'
+  import { dinero } from './dinero.ts'
+  import { cantidad } from './numeros.ts'
   import type { Articulo } from './tipos.gen.ts'
 
   let { m }: { m: ContextoModulo } = $props()

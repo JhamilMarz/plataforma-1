@@ -79,7 +79,7 @@ func abrirCaja(c *sdk.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.Tx(func(tx sdk.Tx) error {
+	return escribir(c, func(tx sdk.Tx) error {
 		id, err := datos.AbrirCaja(tx, d, c.Usuario().Nombre)
 		if err != nil {
 			return err
@@ -96,7 +96,7 @@ func cerrarCaja(c *sdk.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.Tx(func(tx sdk.Tx) error {
+	return escribir(c, func(tx sdk.Tx) error {
 		r, err := datos.CerrarCaja(tx, d)
 		if err != nil {
 			return err

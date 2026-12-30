@@ -2,7 +2,8 @@
 <script lang="ts">
   import { Aviso, Boton, Cabecera, Campo, Cargando, Confirmar, Detalle, Estado, Menu, Panel, Seleccion, Tabla, Ventana, comoError, escribirFecha, hoy, notificar, type ContextoModulo, type Opcion } from '@plataforma/ui'
   import Hoja from './Hoja.svelte'
-  import { cantidad, dinero, editable, enviar } from './numeros.ts'
+  import { dinero } from './dinero.ts'
+  import { cantidad, editable, enviar } from './numeros.ts'
   import Pagar from './Pagar.svelte'
   import { COLOR, MEDIOS, TIPOS, medio, numeroDe, whatsapp, type EstadoOrden, type Tipo } from './textos.ts'
   import type { Orden, Pago, PasoLinea } from './tipos.gen.ts'

@@ -2,8 +2,9 @@
      nombre y teléfono. -->
 <script lang="ts">
   import { Campo, Fecha, Seleccion, SeleccionBuscable, Ventana, crearFormulario, largo, notificar, requerido, type ContextoModulo, type Pagina } from '@plataforma/ui'
+  import { type Base } from './base.ts'
   import { deHora, hora } from './comun.ts'
-  import type { Base, Cita, Paciente } from './tipos.gen.ts'
+  import type { Cita, Paciente } from './tipos.gen.ts'
   let { m, base, inicial, alGuardar, alCerrar }: { m: ContextoModulo; base: Base; inicial: Partial<Cita>; alGuardar: (c: Cita) => void; alCerrar: () => void } = $props()
 
   const DURACIONES = [10, 15, 20, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360, 480]

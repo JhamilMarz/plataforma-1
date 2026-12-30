@@ -1,10 +1,11 @@
 <!-- Recibo interno de un pago. No es una factura. -->
 <script lang="ts">
   import { Aviso, Boton, Cabecera, Cargando, comoError, escribirFecha, notificar, type ContextoModulo } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import Anular from './Anular.svelte'
   import Hoja from './Hoja.svelte'
-  import { METODOS, TIPOS, dinero, pedirBase, texto } from './comun.ts'
-  import type { Base, Movimiento } from './tipos.gen.ts'
+  import { METODOS, TIPOS, dinero, texto } from './comun.ts'
+  import type { Movimiento } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
   let base = $state.raw<Base>()
   let x = $state.raw<Movimiento>()
@@ -27,7 +28,7 @@
   </Cabecera>
   {#if x.anulado_en}<Aviso tipo="error">Anulado: {x.motivo_anulacion}</Aviso>{/if}
   <Hoja empresa={m.empresa.nombre} ajustes={base.ajustes} titulo="Recibo n.º {x.numero}{x.anulado_en ? ' (ANULADO)' : ''}" fecha={escribirFecha(x.fecha)}>
-    <p class="monto">{dinero(x.monto, base.ajustes.moneda)}</p>
+    <p class="monto">{dinero(x.monto, base.moneda)}</p>
     <dl>
       {#if x.paciente}<dt>Paciente</dt><dd>{x.paciente}</dd>{/if}<dt>Tipo</dt><dd>{TIPOS[x.tipo]}</dd><dt>Forma de pago</dt><dd>{texto(METODOS, x.metodo)}</dd>
       {#if x.categoria}<dt>Categoría</dt><dd>{x.categoria}</dd>{/if}{#if x.concepto}<dt>Concepto</dt><dd>{x.concepto}</dd>{/if}<dt>Registrado por</dt><dd>{x.autor}</dd>

@@ -141,7 +141,6 @@ export interface Integrante {
  * Base es lo que casi todas las pantallas necesitan. Se pide una vez.
  */
 export interface Base {
-  moneda: string;
   codigo_pais: string; // para teléfonos escritos sin él: +591
   dias_cotizacion: number /* int */; // cuándo recordar una cotización enviada; 0 es nunca
   dias_inactivo: number /* int */; // cuándo avisar que un cliente dejó de comprar; 0 es nunca
@@ -172,7 +171,6 @@ export const MaximoEtapas = 8;
  * id es nueva, y la que falta se elimina.
  */
 export interface DatosAjustes {
-  moneda: string;
   codigo_pais: string;
   dias_cotizacion: number /* int */;
   dias_inactivo: number /* int */;

@@ -4,7 +4,7 @@ import { iconos, paisaje, sol } from './dibujos.ts'
 import { idiomas, textos, type Idioma } from './textos.ts'
 
 /** A dónde lleva el botón principal. */
-const EMPEZAR = '/entrar'
+const EMPEZAR = '/registro'
 /** El servidor lo cambia por la dirección pública (plataforma/portada.go). */
 const SITIO = '__SITIO__'
 
@@ -63,7 +63,7 @@ ${cada(idiomas, (i) => `<link rel="alternate" hreflang="${i}" href="${SITIO}/${i
     <h2>${t.sistemas.titulo}</h2><p class="entrada">${t.sistemas.texto}</p>
     <div class="sistemas">${cada(claves(t.sistemas.lista), (k) => {
       const s = t.sistemas.lista[k]
-      return `<article>${iconos[k]}${parte(s)}<ol>${cada(s.pasos, (p) => `<li>${p}</li>`)}</ol><p class="pronto">${t.sistemas.pronto}</p></article>`
+      return `<article>${iconos[k]}${parte(s)}<ol>${cada(s.pasos, (p) => `<li>${p}</li>`)}</ol></article>`
     })}</div>
   </section>
   <section id="cuenta" class="tenue"><div class="ancho partida">

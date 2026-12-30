@@ -1,11 +1,12 @@
 <!-- La caja de quien cobra: abrir, registrar y cerrar contando el efectivo. -->
 <script lang="ts">
   import { Aviso, Boton, Cabecera, Campo, Cargando, Formulario, Vacio, Ventana, comoError, crearFormulario, largo, notificar, numero, requerido, type ContextoModulo } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import Movimientos from './Movimientos.svelte'
   import TotalesCaja from './TotalesCaja.svelte'
   import VentanaMovimiento from './VentanaMovimiento.svelte'
-  import { dinero, pedirBase } from './comun.ts'
-  import type { Base, Caja, MiCaja } from './tipos.gen.ts'
+  import { dinero } from './comun.ts'
+  import type { Caja, MiCaja } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   let base = $state.raw<Base>()
@@ -16,7 +17,7 @@
     try { [base, r] = await Promise.all([pedirBase(m), m.api.get<MiCaja>('/caja')]) } catch (e) { error = comoError(e).message }
   }
   traer()
-  const moneda = $derived(base?.ajustes.moneda ?? '')
+  const moneda = $derived(base?.moneda ?? '')
   const apertura = crearFormulario({ inicial: '0' }, { inicial: [requerido(), numero({ min: 0 })] }, async (d) => {
     await m.api.post('/caja', d)
     await traer()

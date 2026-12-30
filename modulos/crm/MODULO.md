@@ -20,8 +20,8 @@ toca hacer hoy, qué reclamos están abiertos y quién se ocupa de cada cosa.
 - Cotización: líneas, descuento y vencimiento, dentro de una venta.
 - Caso: una consulta o un reclamo. Tarea: algo por hacer, con fecha.
 - Seguimiento: la historia. Se escribe a mano o la agrega el sistema.
-- Integrante: persona del equipo, con su meta mensual. Ajuste: moneda,
-  código de país, avisos, mensajes listos y numeración.
+- Integrante: persona del equipo, con su meta mensual. Ajuste: código
+  de país, avisos, mensajes listos y numeración.
 
 ## Quién ve qué
 - Los contactos y sus notas sueltas son de toda la empresa, para no duplicarlos.
@@ -31,8 +31,8 @@ toca hacer hoy, qué reclamos están abiertos y quién se ocupa de cada cosa.
 - Un caso sin responsable lo ven todos, porque está en la cola.
 
 ## Reglas
-- Una persona entra al equipo sola, la primera vez que abre el CRM. No se asigna
-  trabajo a alguien inactivo. Traspasar pasa a otra persona las ventas abiertas,
+- Entra al equipo toda persona con acceso al CRM, aunque aún no lo haya abierto.
+  Quien deja la empresa se marca inactivo a mano. No se asigna trabajo a alguien inactivo. Traspasar pasa a otra persona las ventas abiertas,
   las tareas pendientes y los casos sin resolver, y no toca lo ya cerrado.
 - Una venta nueva empieza en la primera etapa, si no se elige otra.
 - Una venta «espera respuesta» desde que se anota que el cliente escribió. Deja de
@@ -70,8 +70,9 @@ toca hacer hoy, qué reclamos están abiertos y quién se ocupa de cada cosa.
 Facturas, impuestos y cobros; asistencia y sueldos; correo masivo; existencias.
 
 ## Decisiones
-- La lista de personas y la moneda se guardan aquí porque el contrato todavía no
-  las entrega. Cuando el SDK lo haga, `integrante` queda solo con la meta.
+- La moneda es la de la empresa. El código de país sale de su zona horaria si no
+  se escribió otro en Ajustes. `integrante` guarda el nombre para que lo hecho por
+  alguien que ya no está siga diciendo quién fue.
 - La cotización se imprime desde el navegador, que también la guarda como PDF, y
   se envía por WhatsApp como texto. No hay servicio de mensajes que pagar.
 - WhatsApp necesita el teléfono con código de país, como +591 70000000. Si falta,

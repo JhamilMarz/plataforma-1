@@ -1,6 +1,7 @@
 <!-- Ficha de un paciente: historia, odontograma, presupuestos, cuenta y archivos. -->
 <script lang="ts">
   import { Aviso, Boton, Cabecera, Cargando, Detalle, Estado, Interruptor, Menu, Panel, Pestanas, Tabla, Vacio, comoError, escribirFecha, type ContextoModulo } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import Alertas from './Alertas.svelte'
   import Archivos from './Archivos.svelte'
   import Historia from './Historia.svelte'
@@ -9,8 +10,8 @@
   import VentanaAntecedentes from './VentanaAntecedentes.svelte'
   import VentanaCita from './VentanaCita.svelte'
   import VentanaMovimiento from './VentanaMovimiento.svelte'
-  import { ESTADOS, PRESUPUESTO, TIPOS, METODOS, dinero, entra, hora, pedirBase, texto, whatsapp } from './comun.ts'
-  import type { Base, Cita, Clinica, Cuenta, DatosHallazgo, Hallazgo, Paciente } from './tipos.gen.ts'
+  import { ESTADOS, PRESUPUESTO, TIPOS, METODOS, dinero, entra, hora, texto, whatsapp } from './comun.ts'
+  import type { Cita, Clinica, Cuenta, DatosHallazgo, Hallazgo, Paciente } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   // svelte-ignore state_referenced_locally
@@ -55,7 +56,7 @@
       if (clinica) clinica = { ...clinica, hallazgos: clinica.hallazgos.filter((h) => !ids.includes(h.id)) }
     } catch (e) { error = comoError(e).message }
   }
-  const moneda = $derived(base?.ajustes.moneda ?? '')
+  const moneda = $derived(base?.moneda ?? '')
   const conOdontograma = $derived(clinico && base?.especialidades.some((e) => e.odontograma && base!.ajustes.especialidades.includes(e.id)))
   const aviso = $derived(p && base ? whatsapp(p.telefono, base.ajustes, `Hola, ${p.nombre}. Te escribimos de ${m.empresa.nombre}.`) : '')
   const enCuotas = $derived(cuenta?.presupuestos.find((b) => b.cuotas > 0 && b.estado === 'aprobado'))

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Aviso, Buscador, Cabecera, Estado, Paginador, Pestanas, Tabla, Vacio, comoError, crearLista, escribirFecha, type ContextoModulo, type Pagina } from '@plataforma/ui'
-  import { PRESUPUESTO, dinero, pedirBase } from './comun.ts'
+  import { pedirBase } from './base.ts'
+  import { PRESUPUESTO, dinero } from './comun.ts'
   import type { Presupuesto } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
@@ -9,7 +10,7 @@
   let moneda = $state('')
   let error = $state('')
   // svelte-ignore state_referenced_locally
-  pedirBase(m).then((b) => (moneda = b.ajustes.moneda), (e) => (error = comoError(e).message))
+  pedirBase(m).then((b) => (moneda = b.moneda), (e) => (error = comoError(e).message))
   const lista = crearLista((c) => m.api.get<Pagina<Presupuesto>>('/presupuestos', c), {
     filtros: () => ({ q: busca.trim(), estado: filtro === 'todos' ? '' : filtro }),
     contar: async (f) => (await m.api.get<{ total: number }>('/presupuestos/total', f)).total,

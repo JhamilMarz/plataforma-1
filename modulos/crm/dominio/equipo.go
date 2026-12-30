@@ -19,7 +19,6 @@ type Integrante struct {
 
 // Base es lo que casi todas las pantallas necesitan. Se pide una vez.
 type Base struct {
-	Moneda         string       `json:"moneda"`
 	CodigoPais     string       `json:"codigo_pais"`     // para teléfonos escritos sin él: +591
 	DiasCotizacion int          `json:"dias_cotizacion"` // cuándo recordar una cotización enviada; 0 es nunca
 	DiasInactivo   int          `json:"dias_inactivo"`   // cuándo avisar que un cliente dejó de comprar; 0 es nunca
@@ -68,7 +67,6 @@ const MaximoEtapas = 8
 // DatosAjustes reemplaza todos los ajustes. Las etapas van en su orden: una sin
 // id es nueva, y la que falta se elimina.
 type DatosAjustes struct {
-	Moneda         string      `json:"moneda"`
 	CodigoPais     string      `json:"codigo_pais"`
 	DiasCotizacion int         `json:"dias_cotizacion"`
 	DiasInactivo   int         `json:"dias_inactivo"`
@@ -79,7 +77,6 @@ type DatosAjustes struct {
 // Normalizar limpia los datos y devuelve los errores por campo.
 func (d DatosAjustes) Normalizar() (DatosAjustes, Errores) {
 	errs := Errores{}
-	d.Moneda = texto(errs, "moneda", d.Moneda, 1, 5)
 	d.CodigoPais = strings.TrimSpace(d.CodigoPais)
 	if d.CodigoPais != "" && !reCodigo.MatchString(d.CodigoPais) {
 		errs["codigo_pais"] = "Escribe el código con el signo más. Ejemplo: +591"

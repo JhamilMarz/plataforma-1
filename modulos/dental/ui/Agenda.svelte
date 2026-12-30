@@ -1,10 +1,11 @@
 <script lang="ts">
   import { Agenda as Mes, Aviso, Boton, Cabecera, Icono, Pestanas, Seleccion, Vacio, comoError, escribirFecha, notificar, sumarDias, sumarMeses, type ContextoModulo } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import FichaCita from './FichaCita.svelte'
   import Rejilla from './Rejilla.svelte'
   import VentanaCita from './VentanaCita.svelte'
-  import { hora, pedirBase, semanaDe } from './comun.ts'
-  import type { Base, Cita } from './tipos.gen.ts'
+  import { hora, semanaDe } from './comun.ts'
+  import type { Cita } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   let base = $state.raw<Base>()

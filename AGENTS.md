@@ -14,7 +14,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `modulos/_plantilla/` | Punto de partida de un módulo |
 | `modulos/productos/` | Módulo de prueba y ejemplo completo |
 | `modulos/musica/` | Reproductor de música. Ejemplo de archivos y de barra al pie |
-| `modulos/inventario/` | Productos, ventas, compras, caja y fiado. Ejemplo de importar Excel y de permisos por rol |
+| `modulos/inventario/`, `crm/`, `dental/` | Sistemas de negocio: tienda, ventas y atención, clínica. Cada uno explica sus reglas en su `MODULO.md` |
 | `plataforma/` | Login, registro de empresas, equipos, planes y panel del super admin. Los módulos no la importan |
 | `plataforma/planes.go`, `sdk/consumo.go` | Límites de cada plan, y cómo se cuenta lo que usa una empresa |
 | `plataforma/proveedor.go` | Quién guarda las cuentas: Rauthy o Keycloak, según `IDENTIDAD` |

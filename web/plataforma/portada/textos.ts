@@ -18,7 +18,7 @@ export interface Textos {
   verSistemas: string
   menu: { sistemas: string; cuenta: string; seguridad: string; planes: string }
   inicio: Parte
-  sistemas: Seccion & { pronto: string; lista: Record<'dentista' | 'inventario' | 'crm', Parte & { pasos: string[] }> }
+  sistemas: Seccion & { lista: Record<'dentista' | 'inventario' | 'crm', Parte & { pasos: string[] }> }
   cuenta: Seccion & { lista: Record<'empresas' | 'roles' | 'aparatos', Parte> }
   seguridad: Seccion & { lista: Parte[] }
   planes: Seccion & { lista: Parte[]; nota: string }
@@ -44,7 +44,6 @@ export const textos: Record<Idioma, Textos> = {
     sistemas: {
       titulo: 'Un sistema para cada negocio',
       texto: 'Cada uno sigue el trabajo de todos los días, de principio a fin y con pocos clics.',
-      pronto: 'En preparación',
       lista: {
         dentista: {
           titulo: 'Consultorio dental',
@@ -95,7 +94,7 @@ export const textos: Record<Idioma, Textos> = {
     preguntas: {
       titulo: 'Preguntas frecuentes',
       lista: [
-        { titulo: '¿Ya puedo usarlo?', texto: 'Estamos preparando los tres sistemas. Por ahora las cuentas se crean por invitación.' },
+        { titulo: '¿Ya puedo usarlo?', texto: 'Sí. Registras tu empresa, eliges los sistemas y pruebas 14 días sin tarjeta. Si trabajas en una empresa que ya lo usa, pide que te inviten.' },
         { titulo: '¿Tengo que instalar algo?', texto: 'No. Se abre en el navegador, como cualquier página.' },
         { titulo: '¿En qué idiomas está?', texto: 'Esta página está en español, portugués e inglés. Por dentro, el sistema está por ahora en español.' },
       ],
@@ -119,7 +118,6 @@ export const textos: Record<Idioma, Textos> = {
     sistemas: {
       titulo: 'Um sistema para cada negócio',
       texto: 'Cada um acompanha o trabalho do dia a dia, do começo ao fim e com poucos cliques.',
-      pronto: 'Em preparação',
       lista: {
         dentista: {
           titulo: 'Consultório odontológico',
@@ -170,7 +168,7 @@ export const textos: Record<Idioma, Textos> = {
     preguntas: {
       titulo: 'Perguntas frequentes',
       lista: [
-        { titulo: 'Já posso usar?', texto: 'Estamos preparando os três sistemas. Por enquanto, as contas são criadas por convite.' },
+        { titulo: 'Já posso usar?', texto: 'Sim. Você cadastra sua empresa, escolhe os sistemas e testa por 14 dias sem cartão. Se trabalha em uma empresa que já usa, peça um convite.' },
         { titulo: 'Preciso instalar alguma coisa?', texto: 'Não. Abre no navegador, como qualquer página.' },
         { titulo: 'Em quais idiomas está?', texto: 'Esta página está em português, espanhol e inglês. Por dentro, o sistema está por enquanto em espanhol.' },
       ],
@@ -194,7 +192,6 @@ export const textos: Record<Idioma, Textos> = {
     sistemas: {
       titulo: 'A system for each business',
       texto: 'Each one follows your everyday work from start to finish, in just a few clicks.',
-      pronto: 'In the works',
       lista: {
         dentista: {
           titulo: 'Dental office',
@@ -245,7 +242,7 @@ export const textos: Record<Idioma, Textos> = {
     preguntas: {
       titulo: 'Frequently asked questions',
       lista: [
-        { titulo: 'Can I use it yet?', texto: 'We are getting the three systems ready. For now, accounts are created by invitation.' },
+        { titulo: 'Can I use it yet?', texto: 'Yes. Register your company, choose your systems and try them for 14 days, no card needed. If your company already uses it, ask for an invitation.' },
         { titulo: 'Do I have to install anything?', texto: 'No. It opens in your browser, like any other page.' },
         { titulo: 'Which languages does it support?', texto: 'This page is in English, Spanish and Portuguese. Inside, the system is in Spanish for now.' },
       ],

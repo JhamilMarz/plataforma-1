@@ -41,6 +41,8 @@ muestran en el mismo lugar, sin código adicional.
 
 ## Datos
 - Una fecha es texto `AAAA-MM-DD`; el dinero, texto como `"12.50"`.
+- El dinero se escribe con `simboloMoneda(m.empresa.moneda)`, y el código de país
+  de un teléfono sale de `codigoTelefono(m.empresa.zona)`. No los preguntes.
 - Los datos de un dashboard se suman en SQL. La pantalla recibe totales, nunca
   la lista completa para sumarla.
 

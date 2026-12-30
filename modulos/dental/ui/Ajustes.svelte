@@ -1,8 +1,9 @@
 <!-- Consultorio, especialistas y tratamientos. -->
 <script lang="ts">
   import { Aviso, Boton, Cabecera, Campo, Cargando, Estado, Formulario, Opciones, Pestanas, Seleccion, Tabla, Vacio, Ventana, comoError, crearFormulario, largo, notificar, numero, patron, requerido, type ContextoModulo } from '@plataforma/ui'
-  import { deHora, dinero, hora, olvidarBase, pedirBase } from './comun.ts'
-  import type { Base, Especialista, Tratamiento } from './tipos.gen.ts'
+  import { olvidarBase, pedirBase, type Base } from './base.ts'
+  import { deHora, dinero, hora } from './comun.ts'
+  import type { Especialista, Tratamiento } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   let base = $state.raw<Base>()
@@ -11,23 +12,20 @@
   let ventana = $state<'' | 'especialista' | 'tratamiento'>('')
   let id = $state('')
 
-  // Horarios de América. Se propone el del navegador, sin pedir la ubicación.
-  const propia = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const ZONAS = $derived([...new Set([base?.ajustes.zona, propia, ...Intl.supportedValuesOf('timeZone').filter((z) => z.startsWith('America/'))])].filter((z) => z && z !== 'UTC').map((z) => ({ id: z!, texto: z!.replace('America/', '').replaceAll('_', ' ').replace('/', ', ') })))
 
   async function traer() {
     olvidarBase()
     try {
       const b = await pedirBase(m)
       const a = b.ajustes
-      c.valores = { moneda: a.moneda, codigo_pais: a.codigo_pais, zona: a.guardado || !propia.startsWith('America/') ? a.zona : propia, abre: hora(a.abre), cierra: hora(Math.min(a.cierra, 1439)), telefono: a.telefono, direccion: a.direccion, especialidades: [...a.especialidades], sillones: a.sillones ? String(a.sillones) : '' }
+      c.valores = { codigo_pais: a.codigo_pais, abre: hora(a.abre), cierra: hora(Math.min(a.cierra, 1439)), telefono: a.telefono, direccion: a.direccion, especialidades: [...a.especialidades], sillones: a.sillones ? String(a.sillones) : '' }
       base = b
     } catch (e) {
       error = comoError(e).message
     }
   }
-  const c = crearFormulario({ moneda: '', codigo_pais: '', zona: '', abre: '', cierra: '', telefono: '', direccion: '', especialidades: [] as string[], sillones: '' }, {
-    moneda: [requerido(), largo(1, 5)], codigo_pais: [requerido(), patron(/^\d{1,4}$/, 'Escribe solo números. Ejemplo: 591')], zona: [requerido()], abre: [requerido()],
+  const c = crearFormulario({ codigo_pais: '', abre: '', cierra: '', telefono: '', direccion: '', especialidades: [] as string[], sillones: '' }, {
+    codigo_pais: [requerido(), patron(/^\d{1,4}$/, 'Escribe solo números. Ejemplo: 591')], abre: [requerido()],
     cierra: [requerido(), (v, t) => (deHora(String(v)) > deHora(String(t.abre)) ? '' : 'Debe cerrar después de abrir.')], telefono: [largo(0, 40)], direccion: [largo(0, 200)], especialidades: [requerido('Elige al menos una.')], sillones: [numero({ min: 0, max: 100, decimales: 0 })],
   }, async (d) => {
     await m.api.put('/ajustes', { ...d, sillones: Number(d.sillones || 0), abre: deHora(d.abre), cierra: d.cierra === '23:59' ? 1440 : deHora(d.cierra), guardado: true })
@@ -91,9 +89,7 @@
     <Campo etiqueta="Sillones o salas" inputmode="numeric" autocomplete="off" bind:valor={c.valores.sillones} error={c.errores.sillones} ayuda="Cuántos pacientes se atienden a la vez. La agenda no dejará pasar de ese número. Vacío: no se controla." />
     <Campo etiqueta="Abre" obligatorio type="time" bind:valor={c.valores.abre} error={c.errores.abre} />
     <Campo etiqueta="Cierra" obligatorio type="time" bind:valor={c.valores.cierra} error={c.errores.cierra} />
-    <Campo etiqueta="Moneda" obligatorio bind:valor={c.valores.moneda} error={c.errores.moneda} ayuda="Como se escribe junto al monto: Bs, S/, $." />
     <Campo etiqueta="Código de país para WhatsApp" obligatorio inputmode="numeric" bind:valor={c.valores.codigo_pais} error={c.errores.codigo_pais} ayuda="Bolivia 591, Perú 51, México 52." />
-    <Seleccion etiqueta="Zona horaria" obligatorio opciones={ZONAS} bind:valor={c.valores.zona} error={c.errores.zona} />
     <Campo etiqueta="Teléfono" type="tel" bind:valor={c.valores.telefono} error={c.errores.telefono} ayuda="Sale en presupuestos y recibos." />
     <Campo etiqueta="Dirección" bind:valor={c.valores.direccion} error={c.errores.direccion} />
   </Formulario>
@@ -110,7 +106,7 @@
   {#if base.tratamientos.length === 0}<Vacio titulo="Todavía no hay tratamientos" detalle="Usa «Agregar los habituales» para empezar con una lista común y solo pon los precios." />{:else}
     <Tabla acciones={false} columnas={['Tratamiento', 'Categoría', 'Duración', 'Estado', { texto: 'Precio', numero: true }]}>
       {#each base.tratamientos as x (x.id)}
-        <tr><td><button type="button" onclick={() => editarTratamiento(x)}>{x.nombre}</button></td><td>{x.categoria}</td><td>{x.minutos} min</td><td>{#if !x.activo}<Estado tipo="inactivo">Inactivo</Estado>{:else}Activo{/if}</td><td class="numero fin">{dinero(x.precio, base.ajustes.moneda)}</td></tr>
+        <tr><td><button type="button" onclick={() => editarTratamiento(x)}>{x.nombre}</button></td><td>{x.categoria}</td><td>{x.minutos} min</td><td>{#if !x.activo}<Estado tipo="inactivo">Inactivo</Estado>{:else}Activo{/if}</td><td class="numero fin">{dinero(x.precio, base.moneda)}</td></tr>
       {/each}
     </Tabla>
   {/if}
@@ -128,7 +124,7 @@
 {:else if ventana === 'tratamiento'}
   <Ventana titulo={id ? 'Modificar tratamiento' : 'Nuevo tratamiento'} accion="Guardar" f={t} alCerrar={() => (ventana = '')}>
     <Campo etiqueta="Nombre" obligatorio autocomplete="off" bind:valor={t.valores.nombre} error={t.errores.nombre} />
-    <Campo etiqueta="Precio" obligatorio prefijo={base!.ajustes.moneda} inputmode="decimal" autocomplete="off" bind:valor={t.valores.precio} error={t.errores.precio} />
+    <Campo etiqueta="Precio" obligatorio prefijo={base!.moneda} inputmode="decimal" autocomplete="off" bind:valor={t.valores.precio} error={t.errores.precio} />
     <Campo etiqueta="Duración en minutos" obligatorio inputmode="numeric" autocomplete="off" bind:valor={t.valores.minutos} error={t.errores.minutos} />
     <Campo etiqueta="Categoría" autocomplete="off" bind:valor={t.valores.categoria} error={t.errores.categoria} />
     <Opciones titulo="Opciones" opciones={[{ id: 'activo', texto: 'Se ofrece actualmente' }, { id: 'pieza', texto: 'Se hace en una pieza dental' }]} bind:elegidas={t.valores.opciones} />

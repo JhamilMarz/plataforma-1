@@ -1,7 +1,8 @@
 <!-- Registra un pago: de una venta o compra, o el abono de alguien que debe. -->
 <script lang="ts">
   import { Campo, Seleccion, Ventana, crearFormulario, hoy, notificar, requerido, type ContextoModulo } from '@plataforma/ui'
-  import { decimal, dinero, enviar } from './numeros.ts'
+  import { dinero } from './dinero.ts'
+  import { decimal, enviar } from './numeros.ts'
   import { MEDIOS } from './textos.ts'
 
   let { m, titulo, accion = 'Registrar', url, falta, ayuda, alGuardar, alCerrar }: {

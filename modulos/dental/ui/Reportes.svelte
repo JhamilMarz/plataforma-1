@@ -1,8 +1,9 @@
 <script lang="ts">
   import { Aviso, Barras, Cabecera, Cargando, Dona, Indicador, Panel, Ranking, Tabla, Tablero, comoError, escribirFecha, type ContextoModulo } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import Periodo from './Periodo.svelte'
-  import { METODOS, dinero, pedirBase, texto } from './comun.ts'
-  import type { Base, Reporte } from './tipos.gen.ts'
+  import { METODOS, dinero, texto } from './comun.ts'
+  import type { Reporte } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   let base = $state.raw<Base>()
@@ -18,7 +19,7 @@
     const este = ++pedido
     m.api.get<Reporte>('/reportes', { desde, hasta }).then((x) => { if (este === pedido) [r, error] = [x, ''] }, (e) => { if (este === pedido) error = comoError(e).message })
   })
-  const moneda = $derived(base?.ajustes.moneda ?? '')
+  const moneda = $derived(base?.moneda ?? '')
   const bs = (n: number) => dinero(n, moneda)
   const parte = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)} %` : '–')
 </script>

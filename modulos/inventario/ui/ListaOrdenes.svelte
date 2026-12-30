@@ -1,7 +1,7 @@
 <!-- Lista de ventas o compras. Con contacto, solo las de esa persona. -->
 <script lang="ts">
   import { Aviso, Buscador, Cabecera, Estado, Paginador, Pestanas, Tabla, Vacio, crearLista, escribirFecha, type ContextoModulo, type Pagina } from '@plataforma/ui'
-  import { dinero } from './numeros.ts'
+  import { dinero } from './dinero.ts'
   import { COLOR, TIPOS, numeroDe, type EstadoOrden, type Tipo } from './textos.ts'
   import type { OrdenResumen } from './tipos.gen.ts'
 

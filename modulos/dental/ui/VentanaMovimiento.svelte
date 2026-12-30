@@ -2,8 +2,9 @@
      abierta, la abre aquí mismo. -->
 <script lang="ts">
   import { Aviso, Campo, Eleccion, Seleccion, Ventana, crearFormulario, largo, notificar, numero, requerido, type ContextoModulo } from '@plataforma/ui'
+  import { type Base } from './base.ts'
   import { METODOS } from './comun.ts'
-  import type { Base, MiCaja, Movimiento, Paciente } from './tipos.gen.ts'
+  import type { MiCaja, Movimiento, Paciente } from './tipos.gen.ts'
   let { m, base, tipo, paciente, sugerido = '', alGuardar, alCerrar }: {
     m: ContextoModulo; base: Base; tipo: 'pago' | 'devolucion' | 'gasto' | 'ingreso'; paciente?: Pick<Paciente, 'id' | 'nombre'>; sugerido?: string
     alGuardar: (x: Movimiento) => void; alCerrar: () => void
@@ -37,9 +38,9 @@
 <Ventana titulo={paciente ? `${TITULOS[tipo]}: ${paciente.nombre}` : TITULOS[tipo]} accion={tipo === 'pago' ? 'Cobrar' : 'Registrar'} {f} {alCerrar}>
   {#if abrir}
     <Aviso>Tu caja está cerrada. Se abrirá al registrar.</Aviso>
-    <Campo etiqueta="Efectivo con el que empiezas" prefijo={base.ajustes.moneda} inputmode="decimal" autocomplete="off" bind:valor={f.valores.inicial} error={f.errores.inicial} />
+    <Campo etiqueta="Efectivo con el que empiezas" prefijo={base.moneda} inputmode="decimal" autocomplete="off" bind:valor={f.valores.inicial} error={f.errores.inicial} />
   {/if}
-  <Campo etiqueta="Monto" obligatorio prefijo={base.ajustes.moneda} inputmode="decimal" autocomplete="off" bind:valor={f.valores.monto} error={f.errores.monto} />
+  <Campo etiqueta="Monto" obligatorio prefijo={base.moneda} inputmode="decimal" autocomplete="off" bind:valor={f.valores.monto} error={f.errores.monto} />
   <Eleccion titulo="Forma de pago" opciones={METODOS.filter((x) => cobra || x.id !== 'efectivo')} bind:valor={f.valores.metodo} error={f.errores.metodo} />
   {#if tipo === 'gasto'}<Seleccion etiqueta="Categoría" obligatorio opciones={base.categorias_gasto.map((c) => ({ id: c, texto: c }))} bind:valor={f.valores.categoria} error={f.errores.categoria} />{/if}
   <Campo etiqueta="Concepto" obligatorio={!paciente} autocomplete="off" bind:valor={f.valores.concepto} error={f.errores.concepto} />

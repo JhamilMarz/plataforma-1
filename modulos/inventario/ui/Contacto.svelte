@@ -2,7 +2,7 @@
   import { Aviso, Boton, Cabecera, Cargando, Confirmar, Detalle, Indicador, Menu, Panel, Tablero, comoError, type ContextoModulo } from '@plataforma/ui'
   import EditarContacto from './EditarContacto.svelte'
   import ListaOrdenes from './ListaOrdenes.svelte'
-  import { dinero } from './numeros.ts'
+  import { dinero } from './dinero.ts'
   import Pagar from './Pagar.svelte'
   import SaldoAnterior from './SaldoAnterior.svelte'
   import { TIPOS, enlaceWhatsApp, type Tipo } from './textos.ts'

@@ -2,7 +2,8 @@
 <script lang="ts">
   import { escribirFecha, type ContextoModulo } from '@plataforma/ui'
   import { imprimir } from './archivos.ts'
-  import { cantidad, dinero } from './numeros.ts'
+  import { dinero } from './dinero.ts'
+  import { cantidad } from './numeros.ts'
   import { TIPOS, numeroDe, type Tipo } from './textos.ts'
   import type { Orden } from './tipos.gen.ts'
   let { m, tipo, o }: { m: ContextoModulo; tipo: Tipo; o: Orden } = $props()

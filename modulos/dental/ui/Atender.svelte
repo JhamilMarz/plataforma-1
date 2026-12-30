@@ -2,11 +2,12 @@
      nota, las indicaciones y el próximo control. -->
 <script lang="ts">
   import { Area, Aviso, Boton, Cabecera, Cargando, Fecha, Panel, Seleccion, comoError, escribirFecha, notificar, sumarDias, sumarMeses, type ContextoModulo, type ErrorApi } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import Alertas from './Alertas.svelte'
   import Lineas, { nuevaFila, paraEnviar, type Fila } from './Lineas.svelte'
   import VentanaAntecedentes from './VentanaAntecedentes.svelte'
-  import { centavos, dinero, pedirBase } from './comun.ts'
-  import type { Base, Cita, Clinica, Linea, Paciente } from './tipos.gen.ts'
+  import { centavos, dinero } from './comun.ts'
+  import type { Cita, Clinica, Linea, Paciente } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   let base = $state.raw<Base>()
@@ -46,7 +47,7 @@
   }
   traer()
 
-  const moneda = $derived(base?.ajustes.moneda ?? '')
+  const moneda = $derived(base?.moneda ?? '')
   const total = $derived(((clinica?.pendientes ?? []).filter((l) => hechas.includes(l.id)).reduce((s, l) => s + centavos(l.importe), 0) + adicionales.reduce((s, l) => s + (centavos(l.precio) || 0), 0)) / 100)
   const ultimas = $derived((clinica?.evoluciones ?? []).filter((e) => !e.anulada_en).slice(0, 3))
   const lugar = (l: Linea) => [l.pieza ? `pieza ${l.pieza}` : '', l.caras].filter(Boolean).join(', ')

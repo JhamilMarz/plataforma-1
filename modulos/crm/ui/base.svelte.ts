@@ -1,7 +1,7 @@
-import { comoError, notificar, type ContextoModulo } from '@plataforma/ui'
+import { codigoTelefono, comoError, notificar, simboloMoneda, type ContextoModulo } from '@plataforma/ui'
 import type { Base } from './tipos.gen.ts'
 
-const VACIA: Base = { moneda: '', codigo_pais: '', dias_cotizacion: 0, dias_inactivo: 0, plantillas: [], etapas: [], equipo: [], motivos: [], origenes: [] }
+const VACIA: Base = { codigo_pais: '', dias_cotizacion: 0, dias_inactivo: 0, plantillas: [], etapas: [], equipo: [], motivos: [], origenes: [] }
 const DURA = 5 * 60_000
 
 let guardada = $state.raw<{ clave: string; hasta: number; valor: Base } | null>(null)
@@ -15,9 +15,10 @@ async function cargar(m: ContextoModulo) {
   pidiendo = clave
   try {
     // La primera vez registra a la persona en el equipo. El acceso de soporte
-    // no puede cambiar nada, así que solo lee.
+    // y una empresa sin plan vigente o en su límite solo leen.
     const valor = await m.api.post<Base>('/entrada', {}).catch((e) => {
-      if (comoError(e).estado !== 403) throw e
+      const { estado, codigo } = comoError(e)
+      if (estado !== 403 && codigo !== 'limite_plan') throw e
       return m.api.get<Base>('/base')
     })
     guardar(m, valor)
@@ -31,16 +32,18 @@ function guardar(m: ContextoModulo, valor: Base) {
   guardada = { clave: claveDe(m), hasta: Date.now() + DURA, valor }
 }
 
-/** Etapas, equipo y moneda. Se piden una vez y se comparten entre pantallas. */
+/** Etapas, equipo y ajustes. Se piden una vez y se comparten entre pantallas. */
 export function usarBase(contexto: () => ContextoModulo) {
   const m = contexto() // no cambia mientras la pantalla está abierta
   const clave = claveDe(m)
   if (guardada?.clave !== clave || guardada.hasta < Date.now()) cargar(m)
+  const moneda = simboloMoneda(m.empresa.moneda)
+  const telefono = codigoTelefono(m.empresa.zona)
   const valor = $derived(guardada?.clave === clave ? guardada.valor : VACIA)
   return {
     get lista() { return valor !== VACIA },
-    get moneda() { return valor.moneda },
-    get codigoPais() { return valor.codigo_pais },
+    get moneda() { return moneda },
+    get codigoPais() { return valor.codigo_pais || (telefono && `+${telefono}`) },
     get diasCotizacion() { return valor.dias_cotizacion },
     get diasInactivo() { return valor.dias_inactivo },
     get plantillas() { return valor.plantillas },

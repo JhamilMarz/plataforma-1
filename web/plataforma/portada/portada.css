@@ -54,7 +54,7 @@ h3 { font-size: 1.1875rem; line-height: 1.3; font-weight: 650; }
 main > section:not(.inicio) { padding-block: clamp(3.5rem, 8vw, 6.5rem); }
 .tenue { background: var(--tenue); }
 .sistemas { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--e5); margin-top: var(--e6); }
-article { display: grid; grid-template-rows: subgrid; grid-row: span 5; row-gap: var(--e3); padding: var(--e5); border: 1px solid var(--borde); border-radius: 12px; background: var(--superficie); }
+article { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: var(--e3); padding: var(--e5); border: 1px solid var(--borde); border-radius: 12px; background: var(--superficie); }
 article .icono { color: var(--acento); }
 article p, .partida li p, .planes p, .preguntas p { color: var(--texto-suave); }
 /* El recorrido de trabajo, como una línea con paradas. */
@@ -63,7 +63,6 @@ article li { position: relative; padding: 0.3125rem 0 0.3125rem 1.625rem; }
 article li::before { content: ''; position: absolute; left: 0; top: 0.75rem; width: 0.6875rem; height: 0.6875rem; border: 2px solid var(--acento); border-radius: 50%; }
 article li:not(:last-child)::after { content: ''; position: absolute; left: 0.28125rem; top: 1.4375rem; bottom: -0.75rem; width: 2px; background: var(--borde); }
 article li:last-child::before { border-color: var(--sol); background: var(--sol); }
-article .pronto { justify-self: start; align-self: end; padding: 0.125rem var(--e3); border-radius: 1rem; background: var(--tenue); font-size: 0.9375rem; }
 
 .partida { display: grid; grid-template-columns: 5fr 6fr; gap: var(--e6) 4rem; }
 .partida ul { display: grid; gap: 2rem; list-style: none; }

@@ -1,7 +1,7 @@
 <!-- Detalle de un turno de caja, abierto o cerrado. -->
 <script lang="ts">
   import { Detalle, Indicador, Panel, Tablero, type ContextoModulo } from '@plataforma/ui'
-  import { dinero } from './numeros.ts'
+  import { dinero } from './dinero.ts'
   import { cuando, medio } from './textos.ts'
   import type { FichaTurno } from './tipos.gen.ts'
   let { m, f }: { m: ContextoModulo; f: FichaTurno } = $props()

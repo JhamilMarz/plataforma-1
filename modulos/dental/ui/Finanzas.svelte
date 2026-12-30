@@ -1,11 +1,12 @@
 <!-- Todo el dinero que entra y sale, y las cajas de cada persona. -->
 <script lang="ts">
   import { Aviso, Boton, Buscador, Cabecera, Cargando, Estado, Paginador, Pestanas, Seleccion, Tabla, Vacio, comoError, crearLista, type ContextoModulo, type Pagina } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import Movimientos from './Movimientos.svelte'
   import Periodo from './Periodo.svelte'
   import VentanaMovimiento from './VentanaMovimiento.svelte'
-  import { TIPOS, dinero, pedirBase } from './comun.ts'
-  import type { Base, Caja, Movimiento } from './tipos.gen.ts'
+  import { TIPOS, dinero } from './comun.ts'
+  import type { Caja, Movimiento } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   let base = $state.raw<Base>()
@@ -18,7 +19,7 @@
   let ventana = $state<'' | 'gasto' | 'ingreso'>('')
   // svelte-ignore state_referenced_locally
   pedirBase(m).then((b) => (base = b), (e) => (error = comoError(e).message))
-  const moneda = $derived(base?.ajustes.moneda ?? '')
+  const moneda = $derived(base?.moneda ?? '')
 
   const lista = crearLista((c) => m.api.get<Pagina<Movimiento>>('/movimientos', c), {
     filtros: () => ({ q: busca.trim(), tipo, desde, hasta }),

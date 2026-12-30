@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { aDecimal, cantidad, centavos, decimal, dinero, redondear, separadorDeMiles } from './numeros.ts'
+import { aDecimal, cantidad, centavos, decimal, redondear, separadorDeMiles } from './numeros.ts'
 
 test('entiende los números como se escriben en cada país', () => {
   for (const [t, n] of [['12,5', '12.5'], ['12.50', '12.50'], ['1.234,50', '1234.50'], ['1,234.50', '1234.50'], ['1.234.567', '1234567'],
@@ -28,10 +28,8 @@ test('los importes se redondean como en el servidor', () => {
   assert.equal(redondear(1.005, 2), '1.01')
 })
 
-test('escribe cantidades y dinero', () => {
+test('escribe cantidades', () => {
   assert.equal(cantidad('1234.5'), '1.234,5')
-  assert.equal(dinero({}, '1234.5'), '1.234,50')
-  assert.match(dinero({ moneda: 'BOB' }, '1234.5'), /1\.234,50/)
   assert.equal(decimal(2)('1,234'), 'Usa hasta 2 decimales.')
   assert.equal(decimal(2)('-1'), 'No puede ser negativo.')
   assert.equal(decimal(3)('1,234'), '')

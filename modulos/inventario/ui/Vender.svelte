@@ -5,7 +5,8 @@
   import EditarContacto from './EditarContacto.svelte'
   import Foto from './Foto.svelte'
   import Hoja from './Hoja.svelte'
-  import { cantidad, centavos, dinero, editable, enviar } from './numeros.ts'
+  import { dinero } from './dinero.ts'
+  import { cantidad, centavos, editable, enviar } from './numeros.ts'
   import { MEDIOS, numeroDe, whatsapp } from './textos.ts'
   import type { Almacen, Contacto, DatosOrden, Encontrado, MiCaja, Orden } from './tipos.gen.ts'
 

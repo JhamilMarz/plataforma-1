@@ -1,10 +1,11 @@
 <!-- El día de hoy: a quién se atiende, a quién llamar y cómo va el mes. -->
 <script lang="ts">
   import { Aviso, Barras, Boton, Cabecera, Cargando, Estado, Icono, Indicador, Panel, Tablero, comoError, escribirFecha, type ContextoModulo } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import FichaCita from './FichaCita.svelte'
   import VentanaCita from './VentanaCita.svelte'
-  import { ESTADOS, dinero, hora, pedirBase, whatsapp } from './comun.ts'
-  import type { Base, Cita, Contacto, Inicio } from './tipos.gen.ts'
+  import { ESTADOS, dinero, hora, whatsapp } from './comun.ts'
+  import type { Cita, Contacto, Inicio } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   let base = $state.raw<Base>()
@@ -25,11 +26,11 @@
 
   const activas = $derived((d?.citas ?? []).filter((c) => c.estado !== 'cancelada'))
   const atendidas = $derived(activas.filter((c) => c.estado === 'atendida').length)
-  const moneda = $derived(base?.ajustes.moneda ?? '')
+  const moneda = $derived(base?.moneda ?? '')
   const variacion = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : undefined)
   const mes = (t: string) => escribirFecha(`${t}-01`).split(' ')[1] ?? t
   const pasos = $derived(base ? [
-    { listo: base.ajustes.guardado, texto: 'Revisa el horario, la moneda y las especialidades' },
+    { listo: base.ajustes.guardado, texto: 'Revisa el horario y las especialidades' },
     { listo: base.especialistas.length > 0, texto: 'Agrega a quienes atienden' },
     { listo: base.tratamientos.length > 0, texto: 'Carga los tratamientos y sus precios' },
   ] : [])

@@ -8,9 +8,7 @@ import (
 
 // Ajustes del consultorio. Abre y Cierra son minutos desde medianoche.
 type Ajustes struct {
-	Moneda     string `json:"moneda"`
 	CodigoPais string `json:"codigo_pais"`
-	Zona       string `json:"zona"`
 	Abre       int    `json:"abre"`
 	Cierra     int    `json:"cierra"`
 	Telefono   string `json:"telefono"`
@@ -28,7 +26,6 @@ var reCodigoPais = regexp.MustCompile(`^\d{1,4}$`)
 // Normalizar limpia los datos y devuelve los errores por campo.
 func (d Ajustes) Normalizar() (Ajustes, map[string]string) {
 	e := errores{}
-	e.texto("moneda", &d.Moneda, 1, 5)
 	e.texto("telefono", &d.Telefono, 0, 40)
 	e.texto("direccion", &d.Direccion, 0, 200)
 	if !reCodigoPais.MatchString(d.CodigoPais) {
@@ -50,9 +47,6 @@ func (d Ajustes) Normalizar() (Ajustes, map[string]string) {
 	}
 	slices.Sort(d.Especialidades)
 	d.Especialidades = slices.Compact(d.Especialidades)
-	if d.Zona == "" {
-		e["zona"] = "Elige una zona horaria."
-	}
 	return d, e
 }
 

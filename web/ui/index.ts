@@ -48,6 +48,7 @@ export { default as SeleccionBuscable } from './SeleccionBuscable.svelte'
 export { crearFormulario } from './formulario.svelte.ts'
 export { correo, entreFechas, igualA, largo, numero, patron, requerido, validar, type Regla, type Reglas } from './validar.ts'
 export { escribirFecha, hoy, sumarDias, sumarMeses } from './fechas.ts'
+export { codigoTelefono, simboloMoneda } from './region.ts'
 
 // Dashboard
 export { default as Barras } from './graficas/Barras.svelte'

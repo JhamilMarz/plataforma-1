@@ -7,7 +7,7 @@ permisos:
   crm.editar: Registrar clientes, ventas, casos y tareas
   crm.equipo: Ver, asignar y repartir el trabajo de todo el equipo
   crm.eliminar: Eliminar clientes, ventas y casos
-  crm.configurar: Cambiar las etapas de venta, los mensajes listos, la moneda y las metas
+  crm.configurar: Cambiar las etapas de venta, los mensajes listos y las metas
 roles_sugeridos:
   Encargado: [crm.ver, crm.editar, crm.equipo, crm.eliminar, crm.configurar]
   Supervisor: [crm.ver, crm.editar, crm.equipo, crm.eliminar]

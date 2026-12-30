@@ -101,9 +101,7 @@ Package dominio contiene las reglas de negocio, sin HTTP ni SQL.
  * Ajustes del consultorio. Abre y Cierra son minutos desde medianoche.
  */
 export interface Ajustes {
-  moneda: string;
   codigo_pais: string;
-  zona: string;
   abre: number /* int */;
   cierra: number /* int */;
   telefono: string;

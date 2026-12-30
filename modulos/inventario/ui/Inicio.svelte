@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Aviso, Boton, Cabecera, Cargando, Indicador, Lineas, Panel, Ranking, Tablero, Vacio, comoError, escribirFecha, hoy, type ContextoModulo } from '@plataforma/ui'
-  import { cantidad, dinero } from './numeros.ts'
+  import { dinero } from './dinero.ts'
+  import { cantidad } from './numeros.ts'
   import type { Resumen } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
   let r = $state.raw<Resumen>()

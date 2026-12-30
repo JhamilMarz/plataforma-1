@@ -53,7 +53,7 @@ type ejemplo struct {
 }
 
 func (e *ejemplo) consultorio() error {
-	if err := GuardarAjustes(e.tx, dominio.Ajustes{Moneda: "Bs", CodigoPais: "591", Zona: "America/La_Paz", Abre: 480, Cierra: 1140,
+	if err := GuardarAjustes(e.tx, dominio.Ajustes{CodigoPais: "591", Abre: 480, Cierra: 1140,
 		Telefono: "+591 00000000", Direccion: "Av. Ejemplo 123", Especialidades: []string{"general", "ortodoncia", "cirugia"}, Sillones: 3}); err != nil {
 		return err
 	}

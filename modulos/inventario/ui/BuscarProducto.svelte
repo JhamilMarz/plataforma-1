@@ -2,7 +2,8 @@
      escribe el código y Enter de golpe: aquí Enter espera el resultado. -->
 <script lang="ts">
   import { comoError, type ContextoModulo } from '@plataforma/ui'
-  import { cantidad, dinero } from './numeros.ts'
+  import { dinero } from './dinero.ts'
+  import { cantidad } from './numeros.ts'
   import type { Encontrado } from './tipos.gen.ts'
 
   let { m, compra, error, alElegir }: { m: ContextoModulo; compra: boolean; error?: string; alElegir: (p: Encontrado) => void } = $props()

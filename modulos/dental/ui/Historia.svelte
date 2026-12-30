@@ -1,8 +1,9 @@
 <!-- Las atenciones de un paciente, de la más nueva a la más antigua. -->
 <script lang="ts">
   import { Estado, Menu, escribirFecha, notificar, type ContextoModulo } from '@plataforma/ui'
+  import { type Base } from './base.ts'
   import Anular from './Anular.svelte'
-  import type { Base, Evolucion } from './tipos.gen.ts'
+  import type { Evolucion } from './tipos.gen.ts'
   let { m, base, evoluciones, alCambiar }: { m: ContextoModulo; base: Base; evoluciones: Evolucion[]; alCambiar: () => void } = $props()
   let anulando = $state.raw<Evolucion | null>(null)
   const quien = (id: string) => base.especialistas.find((p) => p.id === id)?.nombre ?? ''

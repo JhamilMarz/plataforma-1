@@ -1,9 +1,10 @@
 <!-- Un presupuesto, listo para aprobar, imprimir o enviar. -->
 <script lang="ts">
   import { Aviso, Boton, Cabecera, Cargando, Estado, Icono, Menu, comoError, escribirFecha, notificar, type ContextoModulo, type Opcion } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import Hoja from './Hoja.svelte'
-  import { PRESUPUESTO, centavos, dinero, pedirBase, whatsapp } from './comun.ts'
-  import type { Base, Presupuesto, PresupuestoCompleto } from './tipos.gen.ts'
+  import { PRESUPUESTO, centavos, dinero, whatsapp } from './comun.ts'
+  import type { Presupuesto, PresupuestoCompleto } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   let base = $state.raw<Base>()
@@ -16,7 +17,7 @@
   Promise.all([pedirBase(m), m.api.get<PresupuestoCompleto>(ruta)]).then(([b, x]) => { [base, r] = [b, x] }, (e) => (error = comoError(e).message))
 
   const p = $derived(r?.presupuesto)
-  const moneda = $derived(base?.ajustes.moneda ?? '')
+  const moneda = $derived(base?.moneda ?? '')
   const edita = $derived(m.puede('dental.presupuestar') && !p?.directo)
   const plan = (x: Presupuesto) => `${Number(x.inicial) > 0 ? `Pago inicial de ${dinero(x.inicial, moneda)} y ` : ''}${x.cuotas} cuotas mensuales de ${dinero(x.cuota, moneda)}, desde el ${escribirFecha(x.primera_cuota)}.`
   const mensaje = $derived(p && r && base ? whatsapp(p.telefono, base.ajustes, `Hola, ${p.paciente}. Este es tu presupuesto n.º ${p.numero} de ${m.empresa.nombre}:\n${r.lineas.map((l) => `• ${l.nombre}${l.pieza ? `, pieza ${l.pieza}` : ''}: ${dinero(l.importe, moneda)}`).join('\n')}\nTotal: ${dinero(p.total, moneda)}${p.cuotas ? `\n${plan(p)}` : ''}`) : '')

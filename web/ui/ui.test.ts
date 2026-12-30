@@ -1,6 +1,7 @@
 // Reglas sin pantalla: fechas, validación y escalas. Se ejecutan con Node.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { codigoTelefono, simboloMoneda } from './region.ts'
 import { semanas, sumarDias, sumarMeses } from './fechas.ts'
 import { marcas } from './graficas/escala.ts'
 import { correo, entreFechas, igualA, largo, numero, requerido, validar } from './validar.ts'
@@ -42,4 +43,9 @@ test('las marcas del eje son redondas y cubren los datos', () => {
   assert.deepEqual(marcas(-15, 40), [-20, 0, 20, 40])
   assert.deepEqual(marcas(0, 0.3), [0, 0.1, 0.2, 0.3])
   assert.equal(marcas(5, 5).length > 1, true)
+})
+
+test('la moneda y el teléfono salen de la empresa', () => {
+  assert.deepEqual(['BOB', 'PEN', 'BRL', 'USD', 'x'].map(simboloMoneda), ['Bs', 'S/', 'R$', '$', 'x'])
+  assert.deepEqual(['America/La_Paz', 'America/Argentina/Cordoba', 'Pacific/Honolulu', 'America/Mexico_City', 'UTC'].map(codigoTelefono), ['591', '54', '1', '52', ''])
 })

@@ -1,20 +1,5 @@
-// Lo que comparten las pantallas: base del consultorio, dinero, horas y textos.
-import type { ContextoModulo } from '@plataforma/ui'
-import type { Ajustes, Base } from './tipos.gen.ts'
-
-// La base cambia poco: se pide una vez y se guarda cinco minutos por empresa.
-const DURA = 5 * 60_000
-let guardada: { empresa: string; hasta: number; base: Promise<Base> } | null = null
-
-export function pedirBase(m: Pick<ContextoModulo, 'api' | 'empresa'>): Promise<Base> {
-  if (guardada?.empresa === m.empresa.id && guardada.hasta > Date.now()) return guardada.base
-  const base = m.api.get<Base>('/base')
-  guardada = { empresa: m.empresa.id, hasta: Date.now() + DURA, base }
-  base.catch(() => (guardada = null))
-  return base
-}
-/** Después de cambiar ajustes, especialistas o tratamientos. */
-export const olvidarBase = () => { guardada = null }
+// Lo que comparten las pantallas: dinero, horas y textos.
+import type { Ajustes } from './tipos.gen.ts'
 
 /** Suma en centavos, para no perder exactitud. */
 export const centavos = (monto: string) => Math.round(Number(monto || 0) * 100)

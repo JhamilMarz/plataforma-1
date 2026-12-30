@@ -1,9 +1,9 @@
 <script lang="ts">
   import { Aviso, Cabecera, Cargando, comoError, type ContextoModulo } from '@plataforma/ui'
+  import { pedirBase, type Base } from './base.ts'
   import Movimientos from './Movimientos.svelte'
   import TotalesCaja from './TotalesCaja.svelte'
-  import { pedirBase } from './comun.ts'
-  import type { Base, MiCaja } from './tipos.gen.ts'
+  import type { MiCaja } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
   let base = $state.raw<Base>()
   let r = $state.raw<MiCaja>()
@@ -17,8 +17,8 @@
 {#if base && r?.caja}
   <Cabecera titulo="Caja de {r.caja.responsable}" />
   <p>{f.format(new Date(r.caja.abierta_en))} – {r.caja.cerrada_en ? f.format(new Date(r.caja.cerrada_en)) : 'sigue abierta'}{#if r.caja.nota}. {r.caja.nota}{/if}</p>
-  <TotalesCaja caja={r.caja} moneda={base.ajustes.moneda} />
-  <Movimientos {m} items={r.movimientos} moneda={base.ajustes.moneda} />
+  <TotalesCaja caja={r.caja} moneda={base.moneda} />
+  <Movimientos {m} items={r.movimientos} moneda={base.moneda} />
 {:else if !error}<Cargando />{/if}
 
 <style>p { margin: 0 0 var(--e4); color: var(--texto-suave); }</style>

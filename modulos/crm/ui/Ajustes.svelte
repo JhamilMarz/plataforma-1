@@ -1,6 +1,6 @@
-<!-- Moneda, etapas de venta, avisos y mensajes listos. -->
+<!-- Etapas de venta, avisos y mensajes listos. -->
 <script lang="ts">
-  import { Area, Cabecera, Campo, Cargando, Boton, Formulario, Menu, crearFormulario, notificar, requerido, type ContextoModulo } from '@plataforma/ui'
+  import { Area, Cabecera, Campo, Cargando, Boton, Formulario, Menu, crearFormulario, notificar, type ContextoModulo } from '@plataforma/ui'
   import { usarBase } from './base.svelte.ts'
   import type { Base } from './tipos.gen.ts'
 
@@ -12,16 +12,15 @@
   const fila = (id = '', nombre = '', probabilidad = 50): Fila => ({ clave: ++ultima, id, nombre, probabilidad: String(probabilidad) })
   const mensaje = (nombre = '', texto = '') => ({ clave: ++ultima, nombre, texto })
   const dias = (v: unknown) => (/^\d{1,3}$/.test(String(v).trim()) ? '' : 'Escribe los días, sin decimales. Cero lo apaga.')
-  const valores = () => ({ moneda: base.moneda, codigo_pais: base.codigoPais, dias_cotizacion: String(base.diasCotizacion), dias_inactivo: String(base.diasInactivo), plantillas: base.plantillas.map((p) => mensaje(p.nombre, p.texto)), etapas: base.etapas.map((e) => fila(e.id, e.nombre, e.probabilidad)) })
+  const valores = () => ({ codigo_pais: base.codigoPais, dias_cotizacion: String(base.diasCotizacion), dias_inactivo: String(base.diasInactivo), plantillas: base.plantillas.map((p) => mensaje(p.nombre, p.texto)), etapas: base.etapas.map((e) => fila(e.id, e.nombre, e.probabilidad)) })
 
-  const f = crearFormulario({ moneda: '', codigo_pais: '', dias_cotizacion: '', dias_inactivo: '', plantillas: [] as ReturnType<typeof mensaje>[], etapas: [] as Fila[] }, {
-    moneda: [requerido()],
+  const f = crearFormulario({ codigo_pais: '', dias_cotizacion: '', dias_inactivo: '', plantillas: [] as ReturnType<typeof mensaje>[], etapas: [] as Fila[] }, {
     dias_cotizacion: [dias],
     dias_inactivo: [dias],
     etapas: [(v) => ((v as Fila[]).every((e) => /^\d{1,3}$/.test(e.probabilidad.trim()) && Number(e.probabilidad) <= 100) ? '' : 'La probabilidad va de 0 a 100, sin decimales.')],
   }, async (d) => {
     base.guardar(await m.api.put<Base>('/ajustes', {
-      moneda: d.moneda, codigo_pais: d.codigo_pais, dias_cotizacion: Number(d.dias_cotizacion), dias_inactivo: Number(d.dias_inactivo),
+      codigo_pais: d.codigo_pais, dias_cotizacion: Number(d.dias_cotizacion), dias_inactivo: Number(d.dias_inactivo),
       plantillas: d.plantillas.map(({ nombre, texto }) => ({ nombre, texto })),
       etapas: d.etapas.map((e) => ({ id: e.id, nombre: e.nombre, probabilidad: Number(e.probabilidad) })),
     }))
@@ -50,8 +49,7 @@
 <Cabecera titulo="Ajustes del CRM" />
 {#if listo}
   <Formulario {f}>
-    <div class="moneda"><Campo etiqueta="Moneda" obligatorio bind:valor={f.valores.moneda} error={f.errores.moneda} ayuda="El símbolo que se muestra: $, Bs, S/, R$" maxlength={5} autocomplete="off" /></div>
-    <div class="moneda"><Campo etiqueta="Código de país" bind:valor={f.valores.codigo_pais} error={f.errores.codigo_pais} ayuda="Para escribir por WhatsApp a teléfonos guardados sin él: +591" maxlength={5} autocomplete="off" /></div>
+    <div class="corto"><Campo etiqueta="Código de país" bind:valor={f.valores.codigo_pais} error={f.errores.codigo_pais} ayuda="Para escribir por WhatsApp a teléfonos guardados sin él: +591" maxlength={5} autocomplete="off" /></div>
     <fieldset>
       <legend>Etapas de venta</legend>
       <p>Son las columnas del tablero, en orden. La probabilidad calcula el pronóstico.</p>
@@ -88,7 +86,7 @@
 {:else}<Cargando />{/if}
 
 <style>
-  .moneda { max-width: 14rem; }
+  .corto { max-width: 14rem; }
   fieldset { display: grid; gap: var(--e3); min-width: 0; margin: 0; padding: 0; border: 0; }
   legend { padding: 0 0 var(--e1); font-size: 1rem; font-weight: 600; }
   p { margin: 0; color: var(--texto-suave); }

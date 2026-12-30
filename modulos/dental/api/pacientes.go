@@ -126,7 +126,7 @@ func marcar(c *sdk.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.Tx(func(tx sdk.Tx) error {
+	return escribir(c, func(tx sdk.Tx) error {
 		h, err := datos.Marcar(tx, id, d)
 		if err != nil {
 			return err
@@ -160,7 +160,7 @@ func registrarAtencion(c *sdk.Ctx) error {
 	if d.CitaID != "" && !sdk.EsID(d.CitaID) {
 		return sdk.ErrNoEncontrado()
 	}
-	return c.Tx(func(tx sdk.Tx) error {
+	return escribir(c, func(tx sdk.Tx) error {
 		e, err := datos.Atender(tx, id, d)
 		if err != nil {
 			return err
@@ -204,7 +204,7 @@ func subirArchivo(c *sdk.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.Tx(func(tx sdk.Tx) error {
+	return escribir(c, func(tx sdk.Tx) error {
 		r, err := datos.AgregarArchivo(tx, id, a, tipo, d, false)
 		if err != nil {
 			return err

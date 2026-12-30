@@ -199,6 +199,7 @@ func TestAgendaSinChoques(t *testing.T) {
 func (c consultorio) ajustar(cambio func(*dominio.Ajustes)) {
 	c.t.Helper()
 	a := conformidad.JSON[dominio.Base](c.Pedir("GET", "/base", nil).Exigir(200)).Ajustes
+	a.CodigoPais = "591" // sin guardar, lo propone la pantalla
 	cambio(&a)
 	c.Pedir("PUT", "/ajustes", a).Exigir(204)
 }
@@ -265,6 +266,30 @@ func TestPagoEnCuotas(t *testing.T) {
 	crear[dominio.PresupuestoCompleto](c, "/presupuestos", d)
 	igual(t, "todas vencidas", c.cuenta(d.PacienteID).Saldo, "1100.00")
 	igual(t, "por cobrar", conformidad.JSON[dominio.Inicio](c.Pedir("GET", "/inicio", nil).Exigir(200)).PorCobrar, "1533.33")
+}
+
+// La zona es la de la empresa, también en las cuentas y si cambia después.
+func TestLaZonaEsLaDeLaEmpresa(t *testing.T) {
+	c := preparar(t)
+	zona := func() (z string) {
+		t.Helper()
+		if err := c.e.EnTx(conformidad.EmpresaA, func(tx sdk.Tx) (err error) {
+			z, err = sdk.Valor[string](tx, `SELECT zona FROM dental.ajustes`)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return z
+	}
+	if z := zona(); z != conformidad.EmpresaA.Zona {
+		t.Errorf("zona: %q", z)
+	}
+	otra := conformidad.EmpresaA
+	otra.Zona = "America/Mexico_City"
+	c.e.ClienteTotal(otra).Pedir("POST", "/pacientes", dominio.DatosPaciente{Nombre: "Paciente Dos"}).Exigir(201)
+	if z := zona(); z != otra.Zona {
+		t.Errorf("no siguió a la empresa: %q", z)
+	}
 }
 
 func TestDosPersonasNoReservanLaMismaHora(t *testing.T) {

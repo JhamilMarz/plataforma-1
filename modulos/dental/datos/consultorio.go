@@ -7,10 +7,10 @@ import (
 )
 
 const (
-	colAjustes      = `moneda, codigo_pais, zona, abre, cierra, telefono, direccion, especialidades, sillones, guardado`
+	colAjustes      = `codigo_pais, abre, cierra, telefono, direccion, especialidades, sillones, guardado`
 	colEspecialista = `id::text, nombre, especialidad, matricula, color, comision::text, activo`
 	colTratamiento  = `id::text, nombre, categoria, precio::text, minutos, por_pieza, atiende, deja, activo`
-	// zona del consultorio, para saber qué día es allí.
+	// zona de la empresa, para saber qué día es allí. La deja FijarZona.
 	zona = `coalesce((SELECT zona FROM dental.ajustes), 'America/La_Paz')`
 )
 
@@ -19,20 +19,23 @@ func Hoy(tx sdk.Tx) (string, error) {
 	return sdk.Valor[string](tx, `SELECT (now() AT TIME ZONE `+zona+`)::date::text`)
 }
 
+// FijarZona copia la zona horaria de la empresa, que las vistas de cuentas usan
+// para saber qué cuotas vencieron. No escribe nada si no cambió.
+func FijarZona(tx sdk.Tx, zona string) error {
+	_, err := tx.Ejecutar(`INSERT INTO dental.ajustes (zona) SELECT $1 WHERE NOT EXISTS (SELECT 1 FROM dental.ajustes WHERE zona = $1)
+		ON CONFLICT (tenant_id) DO UPDATE SET zona = excluded.zona`, zona)
+	return err
+}
+
 // Base trae lo que usan casi todas las pantallas.
-func Base(tx sdk.Tx) (b dominio.Base, err error) {
+func Base(tx sdk.Tx, zona string) (b dominio.Base, err error) {
 	b.Especialidades = dominio.Especialidades
 	b.Marcas, b.Condiciones, b.CategoriasGasto = dominio.Marcas, dominio.Condiciones, dominio.CategoriasGasto
-	if b.Hoy, err = Hoy(tx); err != nil {
+	if b.Hoy, err = sdk.Valor[string](tx, `SELECT (now() AT TIME ZONE $1)::date::text`, zona); err != nil {
 		return b, err
 	}
-	as, err := sdk.Filas[dominio.Ajustes](tx, `SELECT `+colAjustes+` FROM dental.ajustes`)
-	if err != nil {
+	if b.Ajustes, err = ajustes(tx); err != nil {
 		return b, err
-	}
-	b.Ajustes = dominio.Ajustes{Moneda: "Bs", CodigoPais: "591", Zona: "America/La_Paz", Abre: 480, Cierra: 1200, Especialidades: []string{"general"}}
-	if len(as) > 0 {
-		b.Ajustes = as[0]
 	}
 	if b.Especialistas, err = sdk.Filas[dominio.Especialista](tx, `SELECT `+colEspecialista+` FROM dental.especialista ORDER BY id`); err != nil {
 		return b, err
@@ -41,20 +44,22 @@ func Base(tx sdk.Tx) (b dominio.Base, err error) {
 	return b, err
 }
 
+// ajustes son los del consultorio o, si nadie los guardó, los iniciales.
+func ajustes(tx sdk.Tx) (dominio.Ajustes, error) {
+	as, err := sdk.Filas[dominio.Ajustes](tx, `SELECT `+colAjustes+` FROM dental.ajustes`)
+	if err != nil || len(as) > 0 {
+		return append(as, dominio.Ajustes{})[0], err
+	}
+	return dominio.Ajustes{Abre: 480, Cierra: 1200, Especialidades: []string{"general"}}, nil
+}
+
 // GuardarAjustes reemplaza los del consultorio.
 func GuardarAjustes(tx sdk.Tx, d dominio.Ajustes) error {
-	existe, err := sdk.Valor[bool](tx, `SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1)`, d.Zona)
-	if err != nil {
-		return err
-	}
-	if !existe {
-		return sdk.ErrDatos(map[string]string{"zona": "Elige una zona horaria."})
-	}
-	_, err = tx.Ejecutar(`
-		INSERT INTO dental.ajustes (moneda, codigo_pais, zona, abre, cierra, telefono, direccion, especialidades, sillones, guardado)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true)
-		ON CONFLICT (tenant_id) DO UPDATE SET moneda = $1, codigo_pais = $2, zona = $3, abre = $4, cierra = $5, telefono = $6, direccion = $7, especialidades = $8, sillones = $9, guardado = true`,
-		d.Moneda, d.CodigoPais, d.Zona, d.Abre, d.Cierra, d.Telefono, d.Direccion, d.Especialidades, d.Sillones)
+	_, err := tx.Ejecutar(`
+		INSERT INTO dental.ajustes (codigo_pais, abre, cierra, telefono, direccion, especialidades, sillones, guardado)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, true)
+		ON CONFLICT (tenant_id) DO UPDATE SET codigo_pais = $1, abre = $2, cierra = $3, telefono = $4, direccion = $5, especialidades = $6, sillones = $7, guardado = true`,
+		d.CodigoPais, d.Abre, d.Cierra, d.Telefono, d.Direccion, d.Especialidades, d.Sillones)
 	return err
 }
 
@@ -100,11 +105,11 @@ func GuardarTratamiento(tx sdk.Tx, id string, d dominio.DatosTratamiento) (t dom
 // AgregarHabituales crea los tratamientos comunes que falten de las
 // especialidades encendidas, sin precio.
 func AgregarHabituales(tx sdk.Tx) (n int64, err error) {
-	b, err := Base(tx)
+	a, err := ajustes(tx)
 	if err != nil {
 		return 0, err
 	}
-	for _, x := range b.Ajustes.Especialidades {
+	for _, x := range a.Especialidades {
 		for _, d := range dominio.Habituales[x] {
 			r, err := tx.Ejecutar(`
 				INSERT INTO dental.tratamiento (nombre, categoria, precio, minutos, por_pieza, atiende, deja, activo)

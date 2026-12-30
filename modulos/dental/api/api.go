@@ -104,6 +104,16 @@ func responder[T any](c *sdk.Ctx, f func(tx sdk.Tx) (T, error)) error {
 	})
 }
 
+// escribir abre una transacción que cambia datos.
+func escribir(c *sdk.Ctx, f func(tx sdk.Tx) error) error {
+	return c.Tx(func(tx sdk.Tx) error {
+		if err := datos.FijarZona(tx, c.Empresa().Zona); err != nil {
+			return err
+		}
+		return f(tx)
+	})
+}
+
 // porID es responder para una ruta con {id}.
 func porID[T any](c *sdk.Ctx, f func(tx sdk.Tx, id string) (T, error)) error {
 	id, err := c.ParamID("id")
@@ -119,7 +129,7 @@ func cambiar(c *sdk.Ctx, accion string, f func(tx sdk.Tx, id string) error) erro
 	if err != nil {
 		return err
 	}
-	return c.Tx(func(tx sdk.Tx) error {
+	return escribir(c, func(tx sdk.Tx) error {
 		if err := f(tx, id); err != nil {
 			return err
 		}
@@ -140,7 +150,7 @@ func guardar[T any](c *sdk.Ctx, objeto string, f func(tx sdk.Tx, id string) (T, 
 		}
 		estado, accion = 200, objeto+".modificado"
 	}
-	return c.Tx(func(tx sdk.Tx) error {
+	return escribir(c, func(tx sdk.Tx) error {
 		v, id, err := f(tx, id)
 		if err != nil {
 			return err
@@ -184,7 +194,9 @@ func periodo(c *sdk.Ctx, max int) (desde, hasta string, err error) {
 	return desde, hasta, nil
 }
 
-func base(c *sdk.Ctx) error { return responder(c, datos.Base) }
+func base(c *sdk.Ctx) error {
+	return responder(c, func(tx sdk.Tx) (dominio.Base, error) { return datos.Base(tx, c.Empresa().Zona) })
+}
 
 func inicio(c *sdk.Ctx) error {
 	return responder(c, func(tx sdk.Tx) (dominio.Inicio, error) {
@@ -205,7 +217,7 @@ func guardarAjustes(c *sdk.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.Tx(func(tx sdk.Tx) error {
+	return escribir(c, func(tx sdk.Tx) error {
 		if err := datos.GuardarAjustes(tx, d); err != nil {
 			return err
 		}
@@ -239,7 +251,7 @@ func guardarTratamiento(c *sdk.Ctx) error {
 }
 
 func agregarHabituales(c *sdk.Ctx) error {
-	return c.Tx(func(tx sdk.Tx) error {
+	return escribir(c, func(tx sdk.Tx) error {
 		n, err := datos.AgregarHabituales(tx)
 		if err != nil {
 			return err

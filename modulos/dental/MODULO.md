@@ -11,7 +11,8 @@ escribe la historia, marca lo hecho del presupuesto, actualiza el odontograma,
 cierra la cita y deja la fecha del próximo control.
 
 ## Entidades
-- Ajustes: horario, moneda, zona horaria, especialidades y sillones.
+- Ajustes: horario, especialidades y sillones. La moneda y la zona horaria son
+  las de la empresa.
 - Especialista: quien atiende, con su matrícula y su comisión.
 - Tratamiento: precio, duración y qué cambia en el odontograma.
 - Paciente y sus antecedentes médicos.

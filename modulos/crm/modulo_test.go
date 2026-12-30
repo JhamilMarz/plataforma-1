@@ -84,8 +84,8 @@ func TestPrimeraEntrada(t *testing.T) {
 		})
 	}
 	wg.Wait()
-	b := traer[dominio.Base](t, c, "/base")
-	if len(b.Etapas) != 4 || len(b.Equipo) != 6 || b.Moneda != "$" || b.Etapas[0].Nombre != "Por contactar" {
+	b := traer[dominio.Base](t, c, "/base") // las 6 y la persona fija de las pruebas
+	if len(b.Etapas) != 4 || len(b.Equipo) != 7 || b.Etapas[0].Nombre != "Por contactar" {
 		t.Errorf("base inesperada: %+v", b)
 	}
 	// También funciona si lo primero que llega es una venta, sin haber entrado.
@@ -497,13 +497,26 @@ func TestTraspaso(t *testing.T) {
 	}
 }
 
+// Se puede asignar a alguien de la empresa que todavía no abrió el CRM.
+func TestElEquipoEsElDeLaEmpresa(t *testing.T) {
+	e := conformidad.Preparar(t, Nuevo())
+	beto := e.ClienteTotal(conformidad.EmpresaA).Como(idBeto)
+	b := conformidad.JSON[dominio.Base](beto.Pedir("POST", "/entrada", nil).Exigir(200))
+	if len(b.Equipo) != 2 { // él y la persona fija de las pruebas
+		t.Fatalf("equipo: %+v", b.Equipo)
+	}
+	d := venta("Para Ana")
+	d["responsable"] = idAna
+	nuevo(t, beto, "/oportunidades", d)
+}
+
 func TestAjustes(t *testing.T) {
 	_, ana, beto, _ := equipo(t)
 	e := traer[dominio.Base](t, ana, "/base").Etapas
 	nuevo(t, beto, "/oportunidades", venta("A")) // en la primera etapa
 	beto.Pedir("PUT", "/ajustes", mapa{}).Exigir(403)
 	guardar := func(etapas ...mapa) conformidad.Respuesta {
-		return ana.Pedir("PUT", "/ajustes", mapa{"moneda": "Bs", "etapas": etapas})
+		return ana.Pedir("PUT", "/ajustes", mapa{"etapas": etapas})
 	}
 	etapa := func(id, nombre string) mapa { return mapa{"id": id, "nombre": nombre, "probabilidad": 50} }
 	for caso, r := range map[string]conformidad.Respuesta{
@@ -516,7 +529,7 @@ func TestAjustes(t *testing.T) {
 	}
 	guardar(etapa(nadie, "Uno")).Exigir(404)
 	b := conformidad.JSON[dominio.Base](guardar(etapa("", "Nueva"), etapa(e[2].ID, "Dos"), etapa(e[0].ID, "Tres")).Exigir(200))
-	if b.Moneda != "Bs" || len(b.Etapas) != 3 || b.Etapas[0].Nombre != "Nueva" || b.Etapas[2].ID != e[0].ID || b.Etapas[2].Nombre != "Tres" {
+	if len(b.Etapas) != 3 || b.Etapas[0].Nombre != "Nueva" || b.Etapas[2].ID != e[0].ID || b.Etapas[2].Nombre != "Tres" {
 		t.Errorf("ajustes: %+v", b)
 	}
 }
@@ -615,7 +628,7 @@ func TestEntreEmpresas(t *testing.T) {
 	b.Pedir("POST", "/tareas", mapa{"titulo": "X", "tipo": "tarea", "vence": dia(0), "vinculo": mapa{"contacto_id": contacto}}).Exigir(404)
 	b.Pedir("POST", "/seguimientos", mapa{"tipo": "nota", "texto": "X", "vinculo": mapa{"oportunidad_id": v}}).Exigir(404)
 	b.Pedir("PUT", "/oportunidades/"+v+"/etapa", mapa{"etapa_id": etapa}).Exigir(404)
-	b.Pedir("PUT", "/ajustes", mapa{"moneda": "$", "etapas": []mapa{{"id": etapa, "nombre": "X", "probabilidad": 1}}}).Exigir(404)
+	b.Pedir("PUT", "/ajustes", mapa{"etapas": []mapa{{"id": etapa, "nombre": "X", "probabilidad": 1}}}).Exigir(404)
 }
 
 func TestPorResponder(t *testing.T) {
@@ -713,7 +726,7 @@ func TestRecordatorioDeCotizacion(t *testing.T) {
 	}
 	// Se puede apagar.
 	b := traer[dominio.Base](t, ana, "/base")
-	ana.Pedir("PUT", "/ajustes", mapa{"moneda": "$", "dias_cotizacion": 0, "etapas": b.Etapas}).Exigir(200)
+	ana.Pedir("PUT", "/ajustes", mapa{"dias_cotizacion": 0, "etapas": b.Etapas}).Exigir(200)
 	v = nuevo(t, beto, "/oportunidades", venta("B"))
 	enviar(nuevo(t, beto, "/oportunidades/"+v+"/cotizaciones", cotizacion()), "enviada")
 	if l := verVenta(t, beto, v).Tareas; len(l) != 0 {
@@ -788,7 +801,7 @@ func TestMensajesListos(t *testing.T) {
 		t.Errorf("ajustes iniciales: %+v", b)
 	}
 	guardar := func(codigo string, dias int, plantillas ...mapa) conformidad.Respuesta {
-		return ana.Pedir("PUT", "/ajustes", mapa{"moneda": "Bs", "codigo_pais": codigo, "dias_cotizacion": dias, "dias_inactivo": dias, "plantillas": plantillas, "etapas": b.Etapas})
+		return ana.Pedir("PUT", "/ajustes", mapa{"codigo_pais": codigo, "dias_cotizacion": dias, "dias_inactivo": dias, "plantillas": plantillas, "etapas": b.Etapas})
 	}
 	c := campos(t, guardar("591", 9999, mapa{"nombre": "Sin texto", "texto": " "}))
 	for _, k := range []string{"codigo_pais", "dias_cotizacion", "dias_inactivo", "plantillas"} {
