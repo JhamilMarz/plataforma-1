@@ -4,10 +4,10 @@ Sirve para cualquier proveedor que ofrezca Ubuntu 24.04, en amd64 o arm64.
 Mudarse a otro es repetir estos pasos y restaurar el último respaldo.
 
 ## Qué necesitas
-- **Un servidor con 512 MB de RAM y 10 GB de disco, o más.** Los cuatro servicios
-  funcionaron en las pruebas con 256 MB entre todos; el resto queda para el
-  sistema y Docker, con apoyo de la memoria de intercambio que crea el script.
-  Para usar Keycloak en vez de Rauthy hace falta 1 GB.
+- **Un servidor con 512 MB de RAM y 10 GB de disco, o más.** Probado en una
+  máquina virtual así, con 3 GB de música: usó hasta 264 MB de memoria y 119 MB
+  de intercambio, y quedaron 1,5 GB de disco libres. Para usar Keycloak en vez de
+  Rauthy hace falta 1 GB.
 - **Un dominio** con dos registros `A` hacia la IP del servidor: el principal y
   `cuentas`. Por ejemplo, `ejemplo.com` y `cuentas.ejemplo.com`.
 - **Un servicio de correo por SMTP con STARTTLS.** Sin correo no hay
@@ -79,6 +79,11 @@ rm respaldos.key
 El respaldo incluye `.env`. Ensáyalo al menos una vez.
 
 ### Archivos subidos
+En 10 GB de disco caben 3 GB de archivos, unas 300 canciones de 4 minutos a 320
+kbps. No subas ese límite sin más disco: el sistema, las imágenes y la memoria de
+intercambio ya ocupan más de 4 GB. Para crecer, usa un servidor con más disco o
+un disco adicional del proveedor.
+
 La música y lo demás que suben los módulos **no va en el respaldo diario**, porque
 llenaría el disco. `ARCHIVOS_MAXIMO_GB`, en `.env`, limita cuánto ocupa. Copia la
 carpeta de vez en cuando, y guarda siempre tus archivos originales:

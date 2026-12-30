@@ -97,7 +97,7 @@ services:
       PLATAFORMA_DIRECCION: 0.0.0.0:8080
       PLATAFORMA_WEB: /web
       ARCHIVOS_CARPETA: /archivos
-      ARCHIVOS_MAXIMO_GB: ${ARCHIVOS_MAXIMO_GB:-5}
+      ARCHIVOS_MAXIMO_GB: ${ARCHIVOS_MAXIMO_GB:-3}
       PLATAFORMA_URL: http://localhost:8080
       IDENTIDAD: rauthy
       IDENTIDAD_URL: http://localhost:${RAUTHY_PUERTO:?}
