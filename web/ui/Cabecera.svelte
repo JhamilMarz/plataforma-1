@@ -33,7 +33,7 @@
   .accion:hover { background: var(--acento-fuerte); }
   @media (max-width: 599px) {
     .accion {
-      position: fixed; right: var(--e4); bottom: var(--e4); z-index: 3; width: 3.5rem; height: 3.5rem; padding: 0;
+      position: fixed; right: var(--e4); bottom: calc(var(--e4) + var(--pie, 0px)); z-index: 3; width: 3.5rem; height: 3.5rem; padding: 0;
       border-radius: 1rem; box-shadow: 0 3px 10px rgb(0 0 0 / 0.3);
     }
     .accion span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }

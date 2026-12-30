@@ -13,7 +13,7 @@ import (
 
 func TestSoloFuncionaEnDesarrollo(t *testing.T) {
 	buena := map[string]string{"ENTORNO": "desarrollo", "BD_MIGRADOR_URL": "x", "BD_APP_URL": "x",
-		"DEVKIT_WEB": "x", "DEVKIT_DIRECCION": "127.0.0.1:8080", "DEVKIT_EN_DOCKER": ""}
+		"DEVKIT_WEB": "x", "DEVKIT_DIRECCION": "127.0.0.1:8080", "DEVKIT_EN_DOCKER": "", "ARCHIVOS_CARPETA": "x"}
 	for _, c := range []struct{ variable, valor, espera string }{
 		{"ENTORNO", "desarrollo", ""},
 		{"ENTORNO", "produccion", "ENTORNO=produccion"},

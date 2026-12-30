@@ -96,6 +96,8 @@ services:
       BD_APP_URL: postgres://plataforma_app:${BD_APP_CLAVE:?}@bd:5432/plataforma
       PLATAFORMA_DIRECCION: 0.0.0.0:8080
       PLATAFORMA_WEB: /web
+      ARCHIVOS_CARPETA: /archivos
+      ARCHIVOS_MAXIMO_GB: ${ARCHIVOS_MAXIMO_GB:-5}
       PLATAFORMA_URL: http://localhost:8080
       IDENTIDAD: rauthy
       IDENTIDAD_URL: http://localhost:${RAUTHY_PUERTO:?}
@@ -108,6 +110,7 @@ services:
       GOOGLE_CLIENTE_ID: ${GOOGLE_CLIENTE_ID:-}
       GOOGLE_CLIENTE_CLAVE: ${GOOGLE_CLIENTE_CLAVE:-}
     ports: ["127.0.0.1:8080:8080"]
+    volumes: ["archivos:/archivos"]
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -141,6 +144,8 @@ services:
       DEVKIT_DIRECCION: 0.0.0.0:8080
       DEVKIT_EN_DOCKER: "si"
       DEVKIT_WEB: /web
+      ARCHIVOS_CARPETA: /archivos
+    volumes: ["archivos:/archivos"]
     ports: ["127.0.0.1:8080:8080"]
     read_only: true
     cap_drop: [ALL]
@@ -166,3 +171,4 @@ configs:
 
 volumes:
   bd:
+  archivos:

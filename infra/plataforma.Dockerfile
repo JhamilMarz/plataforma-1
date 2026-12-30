@@ -19,7 +19,11 @@ COPY cmd cmd
 ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=-s -o /plataforma ./cmd/plataforma
 
+# Con dueño propio: un volumen nuevo lo hereda, y así se puede escribir en él.
+RUN mkdir /archivos
+
 FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=go --chown=nonroot:nonroot /archivos /archivos
 COPY --from=go /plataforma /plataforma
 COPY --from=web /src/web/dist /web
 ENTRYPOINT ["/plataforma"]

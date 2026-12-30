@@ -78,6 +78,20 @@ rm respaldos.key
 ```
 El respaldo incluye `.env`. Ensáyalo al menos una vez.
 
+### Archivos subidos
+La música y lo demás que suben los módulos **no va en el respaldo diario**, porque
+llenaría el disco. `ARCHIVOS_MAXIMO_GB`, en `.env`, limita cuánto ocupa. Copia la
+carpeta de vez en cuando, y guarda siempre tus archivos originales:
+```sh
+cd ~/plataforma/infra/produccion
+docker compose cp plataforma:/archivos ./archivos   # descárgala y bórrala del servidor
+```
+En un servidor nuevo, después de `./restaurar.sh`, devuélvela así:
+```sh
+docker run --rm -v plataforma_archivos:/archivos -v "$PWD/archivos:/copia:ro" alpine \
+  sh -c 'cp -R /copia/. /archivos/ && chown -R 65532:65532 /archivos'
+```
+
 ## Pasar de Rauthy a Keycloak
 Las personas conservan su cuenta, sus empresas y su contraseña. Solo cambia quién
 la guarda. Todos vuelven a entrar una vez, y cada super admin necesita otra

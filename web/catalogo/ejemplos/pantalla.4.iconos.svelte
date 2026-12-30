@@ -1,7 +1,7 @@
 <!-- Iconos: el conjunto completo. Se agrega uno en Icono.svelte cuando una pantalla lo necesita. -->
 <script lang="ts">
   import { Icono, type NombreIcono } from '@plataforma/ui'
-  const nombres: NombreIcono[] = ['menu', 'buscar', 'mas', 'puntos', 'abajo', 'izquierda', 'derecha', 'atras', 'plegar', 'cerrar', 'calendario', 'subir', 'listo', 'empresa', 'personas', 'actividad']
+  const nombres: NombreIcono[] = ['menu', 'buscar', 'mas', 'puntos', 'abajo', 'izquierda', 'derecha', 'atras', 'plegar', 'cerrar', 'calendario', 'subir', 'listo', 'empresa', 'personas', 'actividad', 'reproducir', 'pausar', 'anterior', 'siguiente', 'aleatorio', 'repetir', 'corazon', 'volumen', 'silencio', 'cola', 'musica']
 </script>
 
 <ul>{#each nombres as n (n)}<li><Icono nombre={n} /> {n}</li>{/each}</ul>

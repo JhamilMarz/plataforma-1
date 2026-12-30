@@ -63,6 +63,20 @@
   const pagina = $derived(paginas[url?.pagina ?? ''])
   const definicion = $derived(modulos[url?.modulo ?? '']?.())
 
+  // Barras de los módulos ya abiertos, por ejemplo un reproductor. Conservan la
+  // empresa con la que se abrieron, así que siguen al trabajar en otra. Abrir
+  // el mismo módulo en otra empresa reemplaza la suya.
+  let barras = $state.raw<{ id: string; c: Contexto; Barra: NonNullable<DefinicionModulo['barra']> }[]>([])
+  let altoBarras = $state(0)
+  $effect(() => {
+    const id = url?.modulo
+    if (!id || !definicion || !cargando) return
+    Promise.all([cargando, definicion]).then(([c, { default: { barra: Barra } }]) => {
+      if (!Barra || !c.modulos.some((x) => x.id === id) || barras.some((b) => b.id === id && b.c.empresa.id === c.empresa.id)) return
+      barras = [...barras.filter((b) => b.id !== id), { id, c, Barra }]
+    }, () => {})
+  })
+
   // La portada de la empresa es la primera entrada del menú.
   $effect(() => {
     if (!url || url.modulo || url.pagina) return
@@ -90,8 +104,8 @@
     ]
   }
 
-  function contexto(c: Contexto, params: Record<string, string>): ContextoModulo {
-    const enlace = (ruta: string) => direccion(c.empresa.slug, url!.modulo, ruta)
+  function contexto(c: Contexto, modulo: string, params: Record<string, string>): ContextoModulo {
+    const enlace = (ruta: string) => direccion(c.empresa.slug, modulo, ruta)
     return {
       api: crearApi(`/api${enlace('/')}`),
       empresa: c.empresa,
@@ -109,7 +123,7 @@
 {#snippet pantalla(c: Contexto, encontrada: ReturnType<typeof buscarPantalla<DefinicionModulo['pantallas'][string]>>)}
   {#if encontrada}
     {#key camino}
-      <encontrada.pantalla m={contexto(c, encontrada.params)} />
+      <encontrada.pantalla m={contexto(c, url!.modulo, encontrada.params)} />
     {/key}
   {:else}
     {@render noExiste()}
@@ -117,35 +131,44 @@
 {/snippet}
 {#snippet noExiste()}<Aviso tipo="error">Esta página no existe.</Aviso>{/snippet}
 
-{#if !cargando}
-  <main><Aviso tipo="error">Esta página no existe.</Aviso></main>
-{:else}
-  {#await cargando}
-    <main aria-busy="true"></main>
-  {:then inicial}
-    {const c = $derived(reciente?.empresa.slug === inicial.empresa.slug ? reciente : inicial)}
-    <Armazon titulo={c.empresa.nombre} etiqueta="Módulos" secciones={secciones(c)} {camino} usuario={c.usuario.nombre} {avisos} {cambios} {cuenta}>
-      {#if url!.pagina}
-        {#if pagina && c.permisos.includes(pagina.permiso)}
-          <pagina.pantalla api={crearApi(`/api/t/${c.empresa.slug}/${url!.pagina}`)} usuario={c.usuario} />
-        {:else}
-          {@render noExiste()}
+<div class="todo" style:--pie="{altoBarras}px">
+  {#if !cargando}
+    <main><Aviso tipo="error">Esta página no existe.</Aviso></main>
+  {:else}
+    {#await cargando}
+      <main aria-busy="true"></main>
+    {:then inicial}
+      {const c = $derived(reciente?.empresa.slug === inicial.empresa.slug ? reciente : inicial)}
+      <Armazon titulo={c.empresa.nombre} etiqueta="Módulos" secciones={secciones(c)} {camino} usuario={c.usuario.nombre} {avisos} {cambios} {cuenta}>
+        {#if url!.pagina}
+          {#if pagina && c.permisos.includes(pagina.permiso)}
+            <pagina.pantalla api={crearApi(`/api/t/${c.empresa.slug}/${url!.pagina}`)} usuario={c.usuario} />
+          {:else}
+            {@render noExiste()}
+          {/if}
+        {:else if url!.modulo}
+          {#await definicion then def}
+            {@render pantalla(c, def ? buscarPantalla(def.default.pantallas, url!.ruta) : null)}
+          {:catch}
+            <Aviso tipo="error">No se pudo abrir esta parte. Recarga la página.</Aviso>
+          {/await}
+        {:else if !c.modulos.some((x) => x.menu.length > 0)}
+          <Aviso>Todavía no tienes acceso a ningún módulo de esta empresa. Pídelo a quien la administra.</Aviso>
         {/if}
-      {:else if url!.modulo}
-        {#await definicion then def}
-          {@render pantalla(c, def ? buscarPantalla(def.default.pantallas, url!.ruta) : null)}
-        {:catch}
-          <Aviso tipo="error">No se pudo abrir esta parte. Recarga la página.</Aviso>
-        {/await}
-      {:else if !c.modulos.some((x) => x.menu.length > 0)}
-        <Aviso>Todavía no tienes acceso a ningún módulo de esta empresa. Pídelo a quien la administra.</Aviso>
-      {/if}
-    </Armazon>
-  {:catch e}
-    <main><Aviso tipo="error">{comoError(e).message}</Aviso></main>
-  {/await}
-{/if}
+      </Armazon>
+    {:catch e}
+      <main><Aviso tipo="error">{comoError(e).message}</Aviso></main>
+    {/await}
+  {/if}
+  <!-- Fuera del contenido, para que nada de lo que pase en él las corte. -->
+  <div class="barras" bind:clientHeight={altoBarras}>
+    {#each barras as { id, c, Barra } (`${c.empresa.id}/${id}`)}
+      <Barra m={contexto(c, id, {})} />
+    {/each}
+  </div>
+</div>
 
 <style>
   main { max-width: 40rem; margin: 0 auto; padding: var(--e5); }
+  .barras { position: fixed; inset: auto 0 0; z-index: 3; }
 </style>

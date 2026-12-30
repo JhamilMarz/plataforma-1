@@ -22,6 +22,10 @@ export interface DefinicionModulo {
   id: string
   /** Ruta de pantalla -> componente. Las rutas fijas ganan a las variables. */
   pantallas: Record<string, Component<{ m: ContextoModulo }>>
+  /** Se muestra al pie desde que se abre el módulo, por ejemplo un
+      reproductor. Sigue al cambiar de pantalla, de módulo o de empresa, siempre
+      con la empresa en la que se abrió. Aquí `m.params` está vacío. */
+  barra?: Component<{ m: ContextoModulo }>
 }
 
 /** Respuesta de toda lista. Corresponde a sdk.Pagina. */

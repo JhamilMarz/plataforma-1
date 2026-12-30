@@ -22,7 +22,7 @@ import (
 	"plataforma/sdk/anfitrion"
 )
 
-type config struct{ migradorURL, appURL, direccion, web string }
+type config struct{ migradorURL, appURL, direccion, web, archivos string }
 
 func leerConfig() (config, error) {
 	var errs []error
@@ -34,7 +34,7 @@ func leerConfig() (config, error) {
 		return v
 	}
 	c := config{migradorURL: exigir("BD_MIGRADOR_URL"), appURL: exigir("BD_APP_URL"),
-		direccion: exigir("DEVKIT_DIRECCION"), web: exigir("DEVKIT_WEB")}
+		direccion: exigir("DEVKIT_DIRECCION"), web: exigir("DEVKIT_WEB"), archivos: exigir("ARCHIVOS_CARPETA")}
 	if e := exigir("ENTORNO"); e != "" && e != "desarrollo" && e != "pruebas" {
 		errs = append(errs, fmt.Errorf("devkit no tiene login real y no funciona con ENTORNO=%s", e))
 	}
@@ -78,7 +78,11 @@ func ejecutar(ctx context.Context, m sdk.Modulo) error {
 	if err := sembrar(ctx, bd, m, man, id.personas[0].Usuario); err != nil {
 		return fmt.Errorf("datos de ejemplo: %w", err)
 	}
-	api, err := anfitrion.Nuevo(ctx, bd, id, anfitrion.Opciones{Detallado: true}, m)
+	disco, err := anfitrion.NuevoDisco(cfg.archivos, 5<<30)
+	if err != nil {
+		return err
+	}
+	api, err := anfitrion.Nuevo(ctx, bd, id, anfitrion.Opciones{Fallos: anfitrion.Fallos{Detallado: true}, Archivos: disco}, m)
 	if err != nil {
 		return err
 	}

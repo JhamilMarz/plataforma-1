@@ -128,7 +128,7 @@
 
 <style>
   .armazon { --margen: 1.25rem; display: flex; }
-  aside { position: sticky; top: 0; flex: none; display: flex; flex-direction: column; width: 14.75rem; height: 100dvh; overflow-y: auto; background: var(--menu); color: var(--sobre-menu-suave); }
+  aside { position: sticky; top: 0; flex: none; display: flex; flex-direction: column; width: 14.75rem; height: calc(100dvh - var(--pie, 0px)); overflow-y: auto; background: var(--menu); color: var(--sobre-menu-suave); }
   .marca { display: flex; align-items: center; gap: var(--e3); flex: none; height: var(--barra); padding: 0 1.25rem; background: var(--menu-fuerte); color: var(--sobre-menu); font-size: 1.125rem; }
   nav { display: grid; gap: 3px; padding: var(--e3) 0.625rem; }
   .item {
@@ -152,7 +152,7 @@
   .aviso { flex: none; padding: 2px var(--e2); border: 1px solid currentColor; border-radius: var(--radio); color: var(--alerta); font-size: 0.8125rem; }
   .abrir { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border: 0; border-radius: var(--radio); background: none; cursor: pointer; }
   header .abrir { display: none; }
-  main { padding: var(--e4) var(--margen) var(--e6); }
+  main { padding: var(--e4) var(--margen) calc(var(--e6) + var(--pie, 0px)); }
 
   dialog { width: min(21.5rem, calc(100vw - 3rem)); max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: var(--tenue); color: var(--texto); }
   dialog::backdrop { background: rgb(0 0 0 / 0.45); }
@@ -185,6 +185,6 @@
     .lugar { flex: 1; order: -1; }
     header .abrir { order: -2; }
     .buscador { flex: none; }
-    main { padding: var(--e2) var(--margen) 6rem; }
+    main { padding: var(--e2) var(--margen) calc(6rem + var(--pie, 0px)); }
   }
 </style>

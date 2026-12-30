@@ -28,6 +28,8 @@
   --sobre-menu-suave: #c3c9d8;
 
   --sombra: 0 6px 20px rgb(0 0 0 / 0.18);
+  /* Oscurece lo que queda detrás de una ventana o de un icono. */
+  --velo: rgb(0 0 0 / 0.5);
 
   /* Series de una gráfica, en orden fijo. El orden evita que dos vecinas se
      confundan con daltonismo: no lo cambies sin volver a comprobarlo. */

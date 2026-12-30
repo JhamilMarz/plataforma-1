@@ -27,6 +27,8 @@ type Acceso struct {
 	Usuario  sdk.Usuario
 	Modulos  map[string]bool // módulos activos de la empresa
 	Permisos map[string]bool
+	// SinArchivos impide subir archivos, por ejemplo en la Demo, que es pública.
+	SinArchivos bool
 }
 
 // Identidad resuelve quién hace la petición y qué puede hacer en la empresa.
@@ -58,11 +60,16 @@ type Servidor struct {
 	bd        *pgxpool.Pool
 	identidad Identidad
 	fallos    Fallos
+	archivos  sdk.Almacen
 	modulos   map[string]*montado
 }
 
 // Opciones del servidor.
-type Opciones = Fallos
+type Opciones struct {
+	Fallos
+	// Archivos guarda lo que suben los módulos. Sin él, no pueden recibir ninguno.
+	Archivos sdk.Almacen
+}
 
 // Nuevo monta los módulos. Falla si alguno no cumple el contrato, por
 // ejemplo si una ruta no exige un permiso declarado.
@@ -77,7 +84,7 @@ func Nuevo(ctx context.Context, bd *pgxpool.Pool, id Identidad, op Opciones, mod
 	if privilegiado {
 		return nil, errors.New("la aplicación se conecta con un rol que se salta RLS: usa " + RolApp)
 	}
-	s := &Servidor{bd: bd, identidad: id, fallos: op, modulos: map[string]*montado{}}
+	s := &Servidor{bd: bd, identidad: id, fallos: op.Fallos, archivos: op.Archivos, modulos: map[string]*montado{}}
 	for _, m := range modulos {
 		mo, err := montar(m, s)
 		if err != nil {
@@ -137,13 +144,13 @@ func (r *router) registrar(metodo, ruta, permiso string, h sdk.Handler) {
 			r.s.fallos.Responder(w, req, ErrSinAcceso)
 			return
 		}
-		estado, cuerpo, err := sdk.Atender(sdk.Peticion{W: w, R: req, BD: r.s.bd, Modulo: id,
-			Empresa: a.Empresa, Usuario: a.Usuario, Permisos: a.Permisos}, h)
-		if err != nil {
+		if err := sdk.Atender(sdk.Peticion{W: w, R: req, BD: r.s.bd, Modulo: id,
+			Empresa: a.Empresa, Usuario: a.Usuario, Permisos: a.Permisos,
+			Archivos: r.s.archivos, SinArchivos: a.SinArchivos,
+			Responder: func(estado int, cuerpo []byte) { responder(w, estado, cuerpo) },
+			Avisar:    func(err error) { r.s.fallos.Registrar(req, err) }}, h); err != nil {
 			r.s.fallos.Responder(w, req, err)
-			return
 		}
-		responder(w, estado, cuerpo)
 	})
 	r.mo.rutas = append(r.mo.rutas, Ruta{metodo, ruta, permiso})
 }

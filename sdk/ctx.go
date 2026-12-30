@@ -34,11 +34,17 @@ type Ctx struct {
 	usuario   Usuario
 	permisos  map[string]bool
 	respuesta *respuesta
+
+	archivos       Almacen
+	sinArchivos    bool
+	nuevos, borrar []string // claves del almacén
+	alTerminar     []func()
 }
 
 type respuesta struct {
-	estado int
-	cuerpo []byte
+	estado    int
+	cuerpo    []byte
+	contenido *contenido
 }
 
 // Contexto se cancela si la persona se va o se agota el tiempo.
@@ -154,7 +160,7 @@ func (c *Ctx) JSON(estado int, v any) error {
 	if err != nil {
 		return err
 	}
-	c.respuesta = &respuesta{estado, b}
+	c.respuesta = &respuesta{estado: estado, cuerpo: b}
 	return nil
 }
 
@@ -173,16 +179,40 @@ type Peticion struct {
 	Empresa  Empresa
 	Usuario  Usuario
 	Permisos map[string]bool
+	// Archivos es nil si no hay almacén. SinArchivos impide subir, como en la Demo.
+	Archivos    Almacen
+	SinArchivos bool
+	// Responder envía una respuesta JSON o vacía.
+	Responder func(estado int, cuerpo []byte)
+	// Avisar registra un fallo que ya no cambia la respuesta.
+	Avisar func(error)
 }
 
-// Atender ejecuta un handler y devuelve su respuesta. Uso del anfitrión.
-func Atender(p Peticion, h Handler) (estado int, cuerpo []byte, err error) {
-	c := &Ctx{r: p.R, w: p.W, bd: p.BD, modulo: p.Modulo, empresa: p.Empresa, usuario: p.Usuario, permisos: p.Permisos}
+// Atender ejecuta un handler y envía su respuesta. Si devuelve un error, no se
+// envió nada. Uso del anfitrión.
+func Atender(p Peticion, h Handler) error {
+	c := &Ctx{r: p.R, w: p.W, bd: p.BD, modulo: p.Modulo, empresa: p.Empresa, usuario: p.Usuario, permisos: p.Permisos,
+		archivos: p.Archivos, sinArchivos: p.SinArchivos}
+	bien := false
+	defer func() { // también si el handler entra en pánico
+		if err := c.limpiarArchivos(bien); err != nil {
+			p.Avisar(err)
+		}
+		for _, f := range c.alTerminar {
+			f()
+		}
+	}()
 	if err := h(c); err != nil {
-		return 0, nil, err
+		return err
 	}
 	if c.respuesta == nil {
-		return 0, nil, errors.New("el handler terminó sin responder: usa c.JSON o c.Vacio")
+		return errors.New("el handler terminó sin responder: usa c.JSON, c.Vacio o c.EnviarArchivo")
 	}
-	return c.respuesta.estado, c.respuesta.cuerpo, nil
+	bien = true
+	if k := c.respuesta.contenido; k != nil {
+		k.enviar(p.W, p.R)
+		return nil
+	}
+	p.Responder(c.respuesta.estado, c.respuesta.cuerpo)
+	return nil
 }

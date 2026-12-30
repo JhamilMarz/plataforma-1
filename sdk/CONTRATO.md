@@ -102,7 +102,7 @@ func actualizar(c *sdk.Ctx) error {
 | `c.ParamID("id")`, `c.Param("x")` | Partes variables de la ruta |
 | `c.Consulta("q")` | Parámetro de la URL, `""` si falta |
 | `c.Cursor()` | Página pedida, para listas |
-| `c.JSON(estado, v)`, `c.Vacio()` | Responder. Una de las dos es obligatoria |
+| `c.JSON(estado, v)`, `c.Vacio()`, `c.EnviarArchivo` | Responder. Una es obligatoria |
 | `c.Contexto()` | Contexto que se cancela a los 15 segundos |
 
 ## Consultas
@@ -144,6 +144,23 @@ muestra tal cual a la persona.
 `sdk.EsDuplicado(err, "producto_sku")` y `sdk.EsReferencia(err, "...")` reconocen
 la restricción que falló, para convertirla en un mensaje útil.
 
+## Archivos
+Se guardan fuera de la base, separados por empresa y módulo. En la tabla va solo
+su `ID`, en una columna `uuid`.
+```go
+a, err := c.RecibirArchivo(20 << 20)   // máximo en bytes; antes de c.Tx
+f, err := c.AbrirArchivo(a.ID)         // para comprobar su contenido. Ciérralo
+return c.EnviarArchivo(id, sdk.Envio{Tipo: "image/jpeg", Recordar: time.Hour})
+c.BorrarArchivo(id)                    // se borra al terminar sin error
+```
+- `RecibirArchivo` da `ID`, `Tamano` y `Huella` (SHA-256). Si el handler falla,
+  el archivo se borra solo. No carga el archivo en memoria.
+- Comprueba siempre el contenido: el nombre y la extensión no prueban nada. El
+  `Tipo` lo decide el módulo, y con datos sensibles no se usa `Recordar`.
+- `EnviarArchivo` acepta pedidos parciales, para adelantar audio y video.
+  `EnviarContenido` hace lo mismo con datos que ya tiene el módulo.
+- En la Demo nadie puede subir archivos. `Ejemplos` tampoco: usa `//go:embed`.
+
 ## Auditoría
 `tx.Auditar(accion, idObjeto, detalle)` en cada creación, cambio y borrado. El
 usuario, la empresa y la hora se agregan solos. En `detalle` van nombres de
@@ -169,10 +186,15 @@ Cada pantalla es un componente de Svelte 5 que recibe `m`:
 | En `m` | Para qué |
 |---|---|
 | `m.api.get<T>(ruta, consulta?)`, `post`, `put`, `delete` | Llamar a la API del módulo |
+| `m.api.subir<T>(ruta, archivo, alAvanzar?)` | Enviar un archivo por `POST` |
+| `m.api.url(ruta)` | Dirección para el `src` de una imagen o un audio |
 | `m.puede('productos.editar')` | Ocultar lo que la persona no puede usar |
 | `m.ir('/')`, `m.enlace('/nuevo')` | Navegar, o armar un `href` |
 | `m.params.id` | Parte variable de la ruta |
 | `m.empresa`, `m.usuario` | Quién y dónde |
+
+`barra: Componente` en `ui/index.ts` queda fija al pie y sigue al cambiar de
+pantalla, de módulo o de empresa, como el reproductor de `modulos/musica`.
 
 Los componentes de `@plataforma/ui` cubren tablas, formularios con validación,
 ventanas, agenda, dibujo y gráficas. Elige en la tabla de `web/ui/README.md` y
@@ -200,3 +222,7 @@ func TestReglaDelNegocio(t *testing.T) {
 entre empresas, los permisos de cada ruta y que una empresa se pueda exportar e
 importar completa. `Ejemplos` debe llenar todas las tablas, porque esas pruebas
 usan esos datos. Las reglas del negocio las prueba cada módulo.
+
+`c.Como(id)` hace la petición como otra persona de la empresa. `Pedir` con
+`[]byte` envía un archivo, y `e.EspacioUsado()` muestra si quedó alguno suelto.
+Las reglas de pantalla sin componentes se prueban en `ui/*.test.ts` con `node:test`.

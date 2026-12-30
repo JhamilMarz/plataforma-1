@@ -43,6 +43,7 @@ func montar(t *testing.T, modulos ...sdk.Modulo) *entorno {
 	web := t.TempDir()
 	os.WriteFile(filepath.Join(web, "index.html"), []byte("<p>pantalla</p>"), 0o600)
 	t.Setenv("PLATAFORMA_WEB", web)
+	t.Setenv("ARCHIVOS_CARPETA", t.TempDir())
 	t.Setenv("GOOGLE_CLIENTE_ID", "simulado")
 	t.Setenv("GOOGLE_CLIENTE_CLAVE", "simulado")
 	e := &entorno{t: t, url: os.Getenv("PLATAFORMA_URL"), dueno: dueno, app: app, modulos: modulos}

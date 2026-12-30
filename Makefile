@@ -76,7 +76,7 @@ modulo: exigir-mod bd-pruebas node_modules/.listo
 .PHONY: pantallas
 pantallas: node_modules/.listo
 	@MOD=_plantilla npm run -s check
-	@node --test --test-reporter=dot 'web/**/*.test.ts'
+	@node --test --test-reporter=dot 'web/**/*.test.ts' 'modulos/*/ui/*.test.ts'
 	@CATALOGO=1 npm run -s build -- --logLevel warn
 
 # Comprueba que un módulo recién creado pasa la verificación.

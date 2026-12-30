@@ -62,8 +62,11 @@ type Plataforma struct {
 func Nueva(ctx context.Context, c Config, bd *pgxpool.Pool, log *slog.Logger, modulos ...sdk.Modulo) (*Plataforma, error) {
 	p := &Plataforma{cfg: c, bd: bd, log: log, fallos: anfitrion.Fallos{Log: log, Detallado: !c.EsProduccion()},
 		cuentas: c.cuentas(), http: clienteHTTP(), limiteCorreos: nuevoLimite(50, time.Hour), memoria: nuevaMemoria(duraMemoria)}
-	var err error
-	if p.modulos, err = anfitrion.Nuevo(ctx, bd, p, p.fallos, modulos...); err != nil {
+	disco, err := anfitrion.NuevoDisco(c.Archivos, c.ArchivosMaximo)
+	if err != nil {
+		return nil, err
+	}
+	if p.modulos, err = anfitrion.Nuevo(ctx, bd, p, anfitrion.Opciones{Fallos: p.fallos, Archivos: disco}, modulos...); err != nil {
 		return nil, err
 	}
 	p.manifiestos, p.instalados = p.modulos.Manifiestos(), map[string]sdk.Modulo{}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"plataforma/plataforma/correo"
@@ -18,6 +19,8 @@ type Config struct {
 	Entorno               string
 	MigradorURL, AppURL   string
 	Direccion, Web        string
+	Archivos              string // carpeta de lo que suben los módulos
+	ArchivosMaximo        int64  // en bytes, entre todas las empresas
 	URLPublica            string // la que ve el navegador, sin / final
 	Identidad             string // rauthy o keycloak
 	IdentidadURL          string // la que ve el navegador
@@ -53,7 +56,7 @@ func LeerConfig() (Config, error) {
 	}
 	c := Config{
 		Entorno: exigir("ENTORNO"), MigradorURL: os.Getenv("BD_MIGRADOR_URL"), AppURL: exigir("BD_APP_URL"),
-		Direccion: exigir("PLATAFORMA_DIRECCION"), Web: exigir("PLATAFORMA_WEB"), URLPublica: direccion("PLATAFORMA_URL"),
+		Direccion: exigir("PLATAFORMA_DIRECCION"), Web: exigir("PLATAFORMA_WEB"), Archivos: exigir("ARCHIVOS_CARPETA"), URLPublica: direccion("PLATAFORMA_URL"),
 		Identidad: exigir("IDENTIDAD"), IdentidadURL: direccion("IDENTIDAD_URL"), IdentidadURLInterna: direccion("IDENTIDAD_URL_INTERNA"),
 		WebClave: exigir("IDENTIDAD_WEB_CLAVE"), CuentasClave: exigir("IDENTIDAD_CUENTAS_CLAVE"),
 		Correo: correo.Servidor{Direccion: exigir("SMTP_SERVIDOR"), Usuario: os.Getenv("SMTP_USUARIO"),
@@ -68,7 +71,11 @@ func LeerConfig() (Config, error) {
 	default:
 		errs = append(errs, fmt.Errorf("IDENTIDAD=%s no existe: usa rauthy o keycloak", c.Identidad))
 	}
-	var err error
+	gb, err := strconv.Atoi(exigir("ARCHIVOS_MAXIMO_GB"))
+	if err != nil || gb < 1 {
+		errs = append(errs, errors.New("ARCHIVOS_MAXIMO_GB debe ser un número entero, desde 1"))
+	}
+	c.ArchivosMaximo = int64(gb) << 30
 	if c.ClaveSesiones, err = base64.StdEncoding.DecodeString(exigir("CLAVE_SESIONES")); err != nil || len(c.ClaveSesiones) != 32 {
 		errs = append(errs, errors.New("CLAVE_SESIONES debe tener 32 bytes en base64: openssl rand -base64 32"))
 	}
