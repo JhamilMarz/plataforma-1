@@ -142,6 +142,7 @@ func (p *Plataforma) retorno(w http.ResponseWriter, r *http.Request) error {
 		if _, err := p.bd.Exec(ctx, `DELETE FROM plataforma.sesion WHERE huella = $1`, huella(anterior)); err != nil {
 			return err
 		}
+		p.memoria.vaciar()
 	}
 	dura := duracionUsuario
 	if superAdmin {

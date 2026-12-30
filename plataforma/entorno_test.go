@@ -89,7 +89,10 @@ func (e *entorno) cambiarA(proveedor string) {
 
 func (e *entorno) navegador() *navegador { return nuevoNavegador(e.t, e.url) }
 
+// ejecutar cambia la base a mano. También vacía la memoria, como si hubieran
+// pasado los minutos que dura.
 func (e *entorno) ejecutar(sql string, args ...any) {
+	defer func() { e.p.memoria.vaciar() }()
 	e.t.Helper()
 	if _, err := e.dueno.Exec(e.t.Context(), sql, args...); err != nil {
 		e.t.Fatal(err)

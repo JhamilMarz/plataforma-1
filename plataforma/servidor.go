@@ -54,13 +54,14 @@ type Plataforma struct {
 	instalados  map[string]sdk.Modulo // por id
 	// Correos por empresa, para que nadie use la plataforma para hacer spam.
 	limiteCorreos *limite
+	memoria       *memoria
 	manejador     http.Handler
 }
 
 // Nueva se conecta al proveedor de identidad y arma las rutas.
 func Nueva(ctx context.Context, c Config, bd *pgxpool.Pool, log *slog.Logger, modulos ...sdk.Modulo) (*Plataforma, error) {
 	p := &Plataforma{cfg: c, bd: bd, log: log, fallos: anfitrion.Fallos{Log: log, Detallado: !c.EsProduccion()},
-		cuentas: c.cuentas(), http: clienteHTTP(), limiteCorreos: nuevoLimite(50, time.Hour)}
+		cuentas: c.cuentas(), http: clienteHTTP(), limiteCorreos: nuevoLimite(50, time.Hour), memoria: nuevaMemoria(duraMemoria)}
 	var err error
 	if p.modulos, err = anfitrion.Nuevo(ctx, bd, p, p.fallos, modulos...); err != nil {
 		return nil, err
@@ -89,6 +90,9 @@ func (p *Plataforma) rutas() http.Handler {
 		mux.HandleFunc(patron, func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancelar := context.WithTimeout(r.Context(), 15*time.Second)
 			defer cancelar()
+			if r.Method != http.MethodGet { // puede cambiar quién tiene acceso a qué
+				defer p.memoria.vaciar()
+			}
 			if err := f(w, r.WithContext(ctx)); err != nil {
 				p.fallos.Responder(w, r, err)
 			}

@@ -96,23 +96,31 @@ func (p *Plataforma) sesionDe(r *http.Request) (*sesion, error) {
 	if codigo == "" {
 		return nil, anfitrion.ErrSinSesion
 	}
-	s := &sesion{huella: huella(codigo)}
+	h := huella(codigo)
+	recordada, version := p.memoria.leer(h)
+	if recordada != nil {
+		return recordada, nil
+	}
+	s := &sesion{huella: h}
 	var vigente, renovar, vista bool
+	var renovarEnSeg, venceEnSeg float64
 	err := p.bd.QueryRow(ctx, `
 		SELECT u.id::text, u.nombre, u.correo, u.super_admin, s.doble_factor, u.demo,
 		  u.activo AND now() < s.vence_en AND now() < s.vista_en + s.inactividad,
-		  s.renovar_en <= now(), s.vista_en < now() - interval '1 minute'
+		  s.renovar_en <= now(), s.vista_en < now() - interval '1 minute',
+		  extract(epoch FROM s.renovar_en - now())::float8, extract(epoch FROM s.vence_en - now())::float8
 		FROM plataforma.sesion s JOIN plataforma.usuario u ON u.id = s.usuario_id
 		WHERE s.huella = $1`, s.huella).
-		Scan(&s.UsuarioID, &s.Nombre, &s.Correo, &s.SuperAdmin, &s.DobleFactor, &s.Demo, &vigente, &renovar, &vista)
+		Scan(&s.UsuarioID, &s.Nombre, &s.Correo, &s.SuperAdmin, &s.DobleFactor, &s.Demo, &vigente, &renovar, &vista, &renovarEnSeg, &venceEnSeg)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, anfitrion.ErrSinSesion
 	}
 	if err != nil {
 		return nil, err
 	}
+	revisar := segundos(renovarEnSeg) // cuánto falta para volver a renovarla
 	if vigente && renovar {
-		if vigente, err = p.renovar(ctx, s.huella); err != nil {
+		if vigente, revisar, err = p.renovar(ctx, s.huella); err != nil {
 			return nil, err
 		}
 	}
@@ -124,13 +132,20 @@ func (p *Plataforma) sesionDe(r *http.Request) (*sesion, error) {
 			return nil, err
 		}
 	}
+	// La de un super admin se lee siempre: son pocas y su acceso es total.
+	if !s.SuperAdmin {
+		p.memoria.guardar(*s, min(revisar, segundos(venceEnSeg)), version)
+	}
 	return s, nil
 }
 
+func segundos(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
+
 // renovar cambia el refresh token por uno nuevo, lo que confirma que el
 // proveedor de identidad aún acepta la sesión. Cada token sirve una sola vez: si otra petición ya lo
-// está cambiando, esta sigue sin esperar.
-func (p *Plataforma) renovar(ctx context.Context, h []byte) (vigente bool, err error) {
+// está cambiando, esta sigue sin esperar. revisar dice cuánto falta para la
+// próxima vez, o cero si no se sabe.
+func (p *Plataforma) renovar(ctx context.Context, h []byte) (vigente bool, revisar time.Duration, err error) {
 	vigente = true
 	err = pgx.BeginFunc(ctx, p.bd, func(tx pgx.Tx) error {
 		var cifrado []byte
@@ -161,14 +176,16 @@ func (p *Plataforma) renovar(ctx context.Context, h []byte) (vigente bool, err e
 		cred.Refresh = tok.RefreshToken
 		_, err = tx.Exec(ctx, `UPDATE plataforma.sesion SET refresh = $2, renovar_en = $3 WHERE huella = $1`,
 			h, p.cifrarCredencial(cred, h), renovarEn(tok.Expiry))
+		revisar = time.Until(renovarEn(tok.Expiry))
 		return err
 	})
-	return vigente, err
+	return vigente, revisar, err
 }
 
 // cerrarSesion la borra aquí y en el proveedor, para que volver a entrar pida la
 // contraseña.
 func (p *Plataforma) cerrarSesion(ctx context.Context, h []byte) error {
+	defer p.memoria.vaciar()
 	var cifrado []byte
 	err := p.bd.QueryRow(ctx, `DELETE FROM plataforma.sesion WHERE huella = $1 RETURNING refresh`, h).Scan(&cifrado)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -212,6 +229,7 @@ func (p *Plataforma) cerrarEnProveedor(ctx context.Context, c *credencial) {
 // Limpiar cierra las sesiones vencidas y reinicia la Demo, hasta que ctx termine.
 func (p *Plataforma) Limpiar(ctx context.Context) {
 	for t := time.NewTicker(10 * time.Minute); ; {
+		p.memoria.limpiar()
 		if err := errors.Join(p.limpiarUna(ctx), p.reiniciarDemoSiToca(ctx)); err != nil && ctx.Err() == nil {
 			p.log.Error("tareas periódicas", "error", err)
 		}
