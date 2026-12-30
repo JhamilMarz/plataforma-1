@@ -7,7 +7,7 @@ Fecha: 2026-12-26
   hacer.** Las contraseñas nunca pasan por la plataforma.
 - **El navegador solo recibe una cookie con un código aleatorio.** El refresh
   token se guarda cifrado en PostgreSQL y el de acceso no se guarda. Cada unos
-  4 minutos de uso, el refresh se cambia por otro, y eso confirma que Keycloak
+  14 minutos de uso, el refresh se cambia por otro, y eso confirma que Keycloak
   aún acepta la sesión. Si Keycloak no responde, la sesión sigue hasta su
   propio límite.
 - **La configuración de Keycloak está en `plataforma/keycloak`.** El comando

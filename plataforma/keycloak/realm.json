@@ -16,7 +16,7 @@
   "maxFailureWaitSeconds": 900,
   "maxDeltaTimeSeconds": 43200,
   "passwordPolicy": "length(10) and maxLength(128) and notUsername(undefined) and notEmail(undefined)",
-  "accessTokenLifespan": 300,
+  "accessTokenLifespan": 900,
   "ssoSessionIdleTimeout": 46800,
   "ssoSessionMaxLifespan": 604800,
   "revokeRefreshToken": true,

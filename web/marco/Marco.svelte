@@ -33,6 +33,32 @@
   const url = $derived(leerUrl(camino))
   const empresa = $derived(url?.empresa)
   const cargando = $derived(empresa ? crearApi(`/api/t/${empresa}`).get<Contexto>('/contexto') : null)
+  // Lo último que se supo del acceso, si cambió con la pantalla abierta.
+  let reciente = $state.raw<Contexto | null>(null)
+  let revisando = false
+
+  /** Vuelve a pedir el menú y los permisos sin cerrar la pantalla, para no
+      perder lo que la persona estaba escribiendo. */
+  async function revisar() {
+    if (!cargando || revisando) return
+    revisando = true
+    try {
+      const inicial = await cargando.catch(() => null)
+      if (!inicial) return // la empresa no llegó a abrirse: ya se ve el motivo
+      const { slug } = inicial.empresa
+      const nuevo = await crearApi(`/api/t/${slug}`).get<Contexto>('/contexto')
+      const antes = reciente?.empresa.slug === slug ? reciente : inicial
+      if (JSON.stringify(nuevo) !== JSON.stringify(antes)) reciente = nuevo
+    } catch (e) {
+      if (comoError(e).estado === 403) location.reload() // ya no entra a la empresa
+    } finally {
+      revisando = false
+    }
+  }
+  $effect(() => {
+    addEventListener('sin-acceso', revisar)
+    return () => removeEventListener('sin-acceso', revisar)
+  })
   const pagina = $derived(paginas[url?.pagina ?? ''])
   const definicion = $derived(modulos[url?.modulo ?? '']?.())
 
@@ -63,7 +89,7 @@
   }
 </script>
 
-<svelte:document onclick={(e) => alPulsar(e, navegar)} />
+<svelte:document onclick={(e) => alPulsar(e, navegar)} onvisibilitychange={() => document.visibilityState === 'visible' && revisar()} />
 
 {#snippet enlace(href: string, texto: string, modulo: string)}
   <a {href} aria-current={camino === href ? 'page' : modulo && url?.modulo === modulo ? 'true' : undefined}>{texto}</a>
@@ -85,7 +111,8 @@
 {:else}
   {#await cargando}
     <main aria-busy="true"></main>
-  {:then c}
+  {:then inicial}
+    {const c = $derived(reciente?.empresa.slug === inicial.empresa.slug ? reciente : inicial)}
     <Encabezado titulo={c.empresa.nombre} etiqueta="Módulos">
       {#each c.modulos as mod (mod.id)}
         {#each mod.menu as entrada (entrada.ruta)}

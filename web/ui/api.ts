@@ -37,6 +37,8 @@ export function crearApi(base: string): Api {
       const e = datos?.error
       // La plataforma lo escucha para volver a pedir el ingreso.
       if (e?.codigo === 'sin_sesion') dispatchEvent(new Event('sin-sesion'))
+      // El marco lo escucha para actualizar el menú: pudo cambiar el acceso.
+      if (e?.codigo === 'sin_acceso') dispatchEvent(new Event('sin-acceso'))
       throw new ErrorApi(r.status, e?.codigo ?? 'desconocido', e?.mensaje ?? 'El servidor no respondió bien. Intenta de nuevo.', e?.campos)
     }
     return datos
