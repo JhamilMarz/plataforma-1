@@ -61,7 +61,7 @@ Unattended-Upgrade::Automatic-Reboot-Time "08:30";
 F
 timedatectl set-timezone UTC
 
-# Respaldo diario a las 3:00 de Bolivia, antes de reiniciar la Demo.
+# Respaldo diario a las 3:00 de Bolivia.
 cat > /etc/cron.d/plataforma <<F
 0 7 * * * $usuario /home/$usuario/plataforma/infra/produccion/respaldar.sh >> /home/$usuario/respaldos.log 2>&1
 F

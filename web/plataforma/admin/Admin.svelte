@@ -7,11 +7,13 @@
   import Actividad from './Actividad.svelte'
   import Empresas from './Empresas.svelte'
   import Personas from './Personas.svelte'
+  import Planes from './Planes.svelte'
 
   let { yo, camino, navegar }: { yo: Yo; camino: string; navegar: (camino: string) => void } = $props()
 
   const paginas = [
     { ruta: '/admin', texto: 'Empresas', icono: 'empresa', pantalla: Empresas },
+    { ruta: '/admin/planes', texto: 'Planes', icono: 'plan', pantalla: Planes },
     { ruta: '/admin/personas', texto: 'Personas', icono: 'personas', pantalla: Personas },
     { ruta: '/admin/actividad', texto: 'Actividad', icono: 'actividad', pantalla: Actividad },
   ] as const

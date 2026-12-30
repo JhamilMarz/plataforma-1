@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -104,7 +105,43 @@ func migrarModulo(ctx context.Context, c *pgx.Conn, man sdk.Manifiesto, f fs.FS)
 	if err != nil {
 		return fmt.Errorf("permisos de %s: %w", esquema, err)
 	}
+	if err := recontar(ctx, c, man); err != nil {
+		return fmt.Errorf("contar %s: %w", esquema, err)
+	}
 	return nil
+}
+
+// recontar corrige los registros de cada empresa contando sus filas. Hace falta
+// la primera vez, y si alguien cambió datos a mano.
+func recontar(ctx context.Context, c *pgx.Conn, man sdk.Manifiesto) error {
+	var filas []string
+	for _, t := range man.Tablas {
+		// Si la tabla no sirve, lo explica mejor la prueba de conformidad.
+		var sirve bool
+		if err := c.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE (table_schema, table_name, column_name) = ($1, $2, 'tenant_id'))`, man.ID, t.Nombre).Scan(&sirve); err != nil {
+			return err
+		}
+		if sirve {
+			filas = append(filas, fmt.Sprintf("SELECT tenant_id FROM %s.%s", man.ID, t.Nombre))
+		}
+	}
+	if len(filas) == 0 {
+		return nil
+	}
+	return pgx.BeginFunc(ctx, c, func(tx pgx.Tx) error {
+		// Las escrituras en curso terminan antes de contar, o esperan.
+		if _, err := tx.Exec(ctx, `LOCK TABLE sdk.consumo IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE sdk.consumo SET registros = 0 WHERE modulo = $1`, man.ID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, fmt.Sprintf(`
+			INSERT INTO sdk.consumo (tenant_id, modulo, registros, mes, movimientos)
+			SELECT tenant_id, $1, count(*), %s, 0 FROM (%s) t GROUP BY tenant_id
+			ON CONFLICT (tenant_id, modulo) DO UPDATE SET registros = excluded.registros`, sdk.MesActual, strings.Join(filas, " UNION ALL ")), man.ID)
+		return err
+	})
 }
 
 func aplicar(ctx context.Context, c *pgx.Conn, modulo string, f fs.FS, dir string) error {

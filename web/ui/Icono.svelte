@@ -15,6 +15,7 @@
     subir: 'M12 16V5M8 9l4-4 4 4M4 15v5h16v-5',
     listo: 'M5 13l4 4L19 7',
     empresa: 'M4 20V5h10v15M14 10h6v10M3 20h18M8 9h2M8 13h2',
+    plan: 'M4 4h16v5H4zM4 13h7v7H4zM15 13h5v7h-5z',
     personas: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 2.5-6 6-6s6 2 6 6M16 5a3.5 3.5 0 0 1 0 6M18 14.5c2 .8 3 2.7 3 5.5',
     reproducir: 'M8 5l11 7-11 7z',
     pausar: 'M7 5.5h2.5v13H7zM14.5 5.5H17v13h-2.5z',
@@ -27,6 +28,8 @@
     silencio: 'M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5',
     cola: 'M4 6h16M4 11h16M4 16h8M15 15v5l5-2.5z',
     musica: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z',
+    // Sol de Lucide, licencia ISC: web/plataforma/public/licencias.txt
+    sol: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41',
     actividad: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   }
   export type NombreIcono = keyof typeof trazos

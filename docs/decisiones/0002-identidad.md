@@ -14,7 +14,8 @@ Fecha: 2026-12-26
   `preparar` la aplica en cada despliegue. Lo que se cambie a mano en la
   consola se pierde.
 - **La cuenta se crea al aceptar la invitación.** Google se enlaza por correo
-  solo con cuentas que ya existen. Es seguro porque no hay registro público.
+  solo con cuentas que ya existen. Es seguro porque cada cuenta nace con su
+  correo comprobado, también al registrar una empresa: ver la decisión 12.
 - **Crear la contraseña usa un segundo correo.** Keycloak no ofrece por su API
   el enlace para crearla: solo lo envía. Evitarlo exigiría una extensión en
   Java que mantener en cada actualización.

@@ -15,5 +15,5 @@
     "paths": { "@plataforma/ui": ["./web/ui/index.ts"] }
   },
   "include": ["web/**/*.ts", "web/**/*.svelte", "modulos/*/ui/**/*.ts", "modulos/*/ui/**/*.svelte"],
-  "exclude": ["web/dist", "web/vite.config.ts", "web/**/*.test.ts", "modulos/**/*.test.ts"]
+  "exclude": ["web/dist", "web/vite.config.ts", "web/plataforma/portada/vite.ts", "web/**/*.test.ts", "modulos/**/*.test.ts"]
 }

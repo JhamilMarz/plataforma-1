@@ -4,8 +4,11 @@
   import { salir, type Yo } from './api.ts'
   let { yo, navegar }: { yo: Yo; navegar: (camino: string, reemplazar?: boolean) => void } = $props()
 
+  // Desde el menú de la cuenta se llega aquí para ver la lista aunque haya una sola.
+  const elegir = new URLSearchParams(location.search).has('elegir')
+
   $effect(() => {
-    if (yo.empresas.length === 1 && !yo.super_admin) navegar(`/t/${yo.empresas[0]!.slug}`, true)
+    if (yo.empresas.length === 1 && !yo.super_admin && !elegir) navegar(`/t/${yo.empresas[0]!.slug}`, true)
   })
 </script>
 
@@ -26,6 +29,7 @@
   {:else if !yo.super_admin}
     <Aviso>Todavía no perteneces a ninguna empresa.</Aviso>
   {/if}
+  {#if yo.registro}<div><Boton href="/registro">Registrar una empresa</Boton></div>{/if}
   <div><Boton onclick={salir}>Salir</Boton></div>
 </main>
 

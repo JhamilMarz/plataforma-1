@@ -73,16 +73,19 @@ func TestArchivos(t *testing.T) {
 		t.Errorf("quedaron archivos sueltos: %d bytes", e.EspacioUsado())
 	}
 
-	demo := a
-	acceso := *a.acceso
-	acceso.SinArchivos = true
-	demo.acceso = &acceso
-	demo.Pedir("POST", "/", []byte("hola")).Exigir(403)
-	demo.Pedir("GET", "/"+x.ID, nil).Exigir(200)
+	// El espacio del plan cuenta solo lo de esta empresa.
+	b.Pedir("POST", "/", []byte("muchos bytes")).Exigir(201)
+	tope := int64(10)
+	a.acceso.Topes.Espacio = &tope
+	if r := a.Pedir("POST", "/", []byte("1234567")).Exigir(409); !strings.Contains(string(r.Cuerpo), "limite_plan") {
+		t.Errorf("respuesta inesperada: %s", r.Cuerpo)
+	}
+	y := JSON[sdk.Archivo](a.Pedir("POST", "/", []byte("123456")).Exigir(201))
+	a.Pedir("DELETE", "/"+y.ID, nil).Exigir(204)
 
 	a.Pedir("DELETE", "/"+x.ID, nil).Exigir(204)
 	a.Pedir("GET", "/"+x.ID, nil).Exigir(404)
-	if e.EspacioUsado() != 0 {
+	if e.EspacioUsado() != 12 { // queda el de la otra empresa
 		t.Errorf("no se liberó el espacio: %d bytes", e.EspacioUsado())
 	}
 }
@@ -145,8 +148,8 @@ func TestDiscoRespetaSuTope(t *testing.T) {
 	if err := guardar("e/m/uno", 6); err != nil {
 		t.Fatal(err)
 	}
-	if err := guardar("e/m/dos", 5); !errors.Is(err, anfitrion.ErrSinEspacio) || d.Usado() != 6 {
-		t.Errorf("pasó el tope: %v, %d bytes", err, d.Usado())
+	if err := guardar("e/m/dos", 5); !errors.Is(err, anfitrion.ErrSinEspacio) || d.Total() != 6 {
+		t.Errorf("pasó el tope: %v, %d bytes", err, d.Total())
 	}
 	if guardar("../afuera", 1) == nil {
 		t.Error("escribió fuera de su carpeta")
@@ -158,8 +161,8 @@ func TestDiscoRespetaSuTope(t *testing.T) {
 	}
 	antes := time.Now().Add(-2 * time.Hour)
 	os.Chtimes(viejo, antes, antes)
-	if d, err = anfitrion.NuevoDisco(carpeta, 10); err != nil || d.Usado() != 6 {
-		t.Errorf("al reabrir: %v, %d bytes", err, d.Usado())
+	if d, err = anfitrion.NuevoDisco(carpeta, 10); err != nil || d.Total() != 6 {
+		t.Errorf("al reabrir: %v, %d bytes", err, d.Total())
 	}
 	if _, err := os.Stat(viejo); err == nil {
 		t.Error("no se quitó la subida a medias")

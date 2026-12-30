@@ -26,8 +26,8 @@ import (
 
 // Dos empresas para probar el aislamiento.
 var (
-	EmpresaA = sdk.Empresa{ID: "00000000-0000-7000-8000-0000000000aa", Slug: "empresa-a", Nombre: "Empresa A"}
-	EmpresaB = sdk.Empresa{ID: "00000000-0000-7000-8000-0000000000bb", Slug: "empresa-b", Nombre: "Empresa B"}
+	EmpresaA = sdk.Empresa{ID: "00000000-0000-7000-8000-0000000000aa", Slug: "empresa-a", Nombre: "Empresa A", Moneda: "BOB", Zona: "America/La_Paz"}
+	EmpresaB = sdk.Empresa{ID: "00000000-0000-7000-8000-0000000000bb", Slug: "empresa-b", Nombre: "Empresa B", Moneda: "USD", Zona: "America/Lima"}
 )
 
 var usuario = sdk.Usuario{ID: "00000000-0000-7000-9000-000000000001", Nombre: "Persona de prueba"}
@@ -167,6 +167,11 @@ func (identidadFija) Resolver(r *http.Request, slug string) (anfitrion.Acceso, e
 	return a, nil
 }
 
+// Equipo es siempre la misma persona, la de Cliente.
+func (identidadFija) Equipo(context.Context, sdk.Empresa, string) ([]sdk.Usuario, error) {
+	return []sdk.Usuario{usuario}, nil
+}
+
 // Cliente hace peticiones al módulo en nombre de una persona.
 type Cliente struct {
 	e      *Entorno
@@ -243,7 +248,7 @@ func (c Cliente) pedir(metodo, ruta string, cuerpo any) Respuesta {
 
 // EspacioUsado es cuánto ocupan los archivos guardados, para comprobar que no
 // queda ninguno suelto.
-func (e *Entorno) EspacioUsado() int64 { return e.disco.Usado() }
+func (e *Entorno) EspacioUsado() int64 { return e.disco.Total() }
 
 // Exigir detiene la prueba si el estado no es el esperado.
 func (r Respuesta) Exigir(estado int) Respuesta {

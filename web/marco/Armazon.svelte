@@ -24,7 +24,7 @@
     secciones: Seccion[]
     camino: string
     usuario: string
-    /** Etiquetas junto al título, por ejemplo "Demo". */
+    /** Etiquetas junto al título, por ejemplo "Solo lectura". */
     avisos?: string[]
     /** Otras empresas a las que puede pasar. */
     cambios?: Opcion[]
@@ -66,7 +66,7 @@
 
 <div class={['armazon', { plegado }]}>
   <aside>
-    <div class="marca"><Icono nombre="empresa" medida={24} /><span class="texto">Plataforma</span></div>
+    <div class="marca"><Icono nombre="sol" medida={24} /><span class="texto">Sol Nacional</span></div>
     <nav aria-label={etiqueta}>
       {#each secciones as s (s.texto)}
         <a class={['item', { abierta: varias(s) && s === activa }]} href={s.entradas[0]!.href} title={s.texto} aria-current={!varias(s) && s === activa ? 'page' : undefined}>

@@ -11,7 +11,7 @@ Fecha: 2026-12-30. Los pidió el módulo de música.
   puede nombrar archivos de otra empresa.
 - **Hay un tope total** (`ARCHIVOS_MAXIMO_GB`). Un disco lleno detendría la base.
 - **La subida pasa directo al disco**, sin cargarse en memoria.
-- **En la Demo no se sube nada**, porque cualquiera puede entrar.
+- **Cada empresa tiene además el espacio de su plan.** Ver la decisión 12.
 - **Una barra vive fuera del contenido**, en `web/marco/Marco.svelte`, y conserva
   la empresa con la que se abrió. Por eso la música sigue mientras se trabaja en
   otra empresa. Cada petición lleva su empresa y el servidor la comprueba siempre.

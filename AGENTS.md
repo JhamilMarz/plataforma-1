@@ -14,12 +14,15 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `modulos/_plantilla/` | Punto de partida de un módulo |
 | `modulos/productos/` | Módulo de prueba y ejemplo completo |
 | `modulos/musica/` | Reproductor de música. Ejemplo de archivos y de barra al pie |
-| `plataforma/` | Login, empresas, equipos, panel del super admin y Demo. Los módulos no la importan |
+| `modulos/inventario/`, `crm/`, `dental/` | Sistemas de negocio: tienda, ventas y atención, clínica. Cada uno explica sus reglas en su `MODULO.md` |
+| `plataforma/` | Login, registro de empresas, equipos, planes y panel del super admin. Los módulos no la importan |
+| `plataforma/planes.go`, `sdk/consumo.go` | Límites de cada plan, y cómo se cuenta lo que usa una empresa |
 | `plataforma/proveedor.go` | Quién guarda las cuentas: Rauthy o Keycloak, según `IDENTIDAD` |
 | `plataforma/rauthy/`, `infra/rauthy/` | Lo propio de Rauthy, el que se usa |
 | `plataforma/keycloak/` | Lo propio de Keycloak, que `preparar` aplica |
 | `cmd/plataforma/` | El programa que se despliega |
 | `web/plataforma/` | Pantallas de la plataforma |
+| `web/plataforma/portada/` | Portada pública. Los textos en los tres idiomas están en `textos.ts` |
 | `infra/keycloak/temas/` | Colores y textos de las pantallas de Keycloak |
 | `web/ui/` | Componentes que usan las pantallas (`@plataforma/ui`). Guía en `web/ui/README.md` |
 | `web/catalogo/` | Un ejemplo funcionando de cada componente |

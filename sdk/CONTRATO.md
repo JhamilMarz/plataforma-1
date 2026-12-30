@@ -40,6 +40,9 @@ menu:
 tablas:                  # una tabla va después de las que referencia
   - {nombre: producto, datos_sensibles: false}
 ```
+Un rol sugerido es un puesto, como Caja o Recepción. No uses «Administrador»: ya
+existe en cada empresa y tiene todos los permisos.
+
 `datos_sensibles: true` marca salud u otra información delicada.
 
 ## Tablas
@@ -97,7 +100,8 @@ func actualizar(c *sdk.Ctx) error {
 
 | En `c` | Para qué |
 |---|---|
-| `c.Empresa()`, `c.Usuario()` | Quién y dónde: `ID`, `Nombre` |
+| `c.Empresa()`, `c.Usuario()` | Quién y dónde: `ID`, `Nombre`. La empresa trae `Moneda` (`BOB`) y `Zona` (`America/La_Paz`) |
+| `c.Equipo("agenda.atender")` | Personas de la empresa con ese permiso, para asignarles algo |
 | `c.Puede("productos.editar")` | Comprobar un permiso adicional al de la ruta |
 | `c.ParamID("id")`, `c.Param("x")` | Partes variables de la ruta |
 | `c.Consulta("q")` | Parámetro de la URL, `""` si falta |
@@ -139,10 +143,22 @@ muestra tal cual a la persona.
 | `sdk.ErrNoEncontrado()` | 404 |
 | `sdk.ErrConflicto(mensaje)` | 409 |
 | `sdk.ErrDatos(campos)` | 422 |
+| Límite del plan, lo devuelven `c.Tx` y `c.RecibirArchivo` | 409 |
 | Cualquier otro error | 500, sin mostrar detalles |
 
 `sdk.EsDuplicado(err, "producto_sku")` y `sdk.EsReferencia(err, "...")` reconocen
 la restricción que falló, para convertirla en un mensaje útil.
+
+## Límites del plan
+Cada empresa tiene un plan con límites de personas, registros, movimientos y
+espacio. El SDK los cuenta y los aplica: el módulo no hace nada.
+- Un registro es una fila de cualquier tabla del módulo. No guardes filas que se
+  puedan calcular.
+- Un movimiento es una transacción que llama a `tx.Auditar`, una o varias veces.
+- Al llegar al límite falla solo lo que agrega filas. Corregir y borrar sigue
+  funcionando, así que no escondas esos botones.
+- Devuelve sin cambiar el error de `c.Tx`: su mensaje ya le dice qué hacer a la
+  persona.
 
 ## Archivos
 Se guardan fuera de la base, separados por empresa y módulo. En la tabla va solo
@@ -159,7 +175,7 @@ c.BorrarArchivo(id)                    // se borra al terminar sin error
   `Tipo` lo decide el módulo, y con datos sensibles no se usa `Recordar`.
 - `EnviarArchivo` acepta pedidos parciales, para adelantar audio y video.
   `EnviarContenido` hace lo mismo con datos que ya tiene el módulo.
-- En la Demo nadie puede subir archivos. `Ejemplos` tampoco: usa `//go:embed`.
+- `Ejemplos` no puede subir archivos: usa `//go:embed`.
 
 ## Auditoría
 `tx.Auditar(accion, idObjeto, detalle)` en cada creación, cambio y borrado. El
@@ -191,7 +207,7 @@ Cada pantalla es un componente de Svelte 5 que recibe `m`:
 | `m.puede('productos.editar')` | Ocultar lo que la persona no puede usar |
 | `m.ir('/')`, `m.enlace('/nuevo')` | Navegar, o armar un `href` |
 | `m.params.id` | Parte variable de la ruta |
-| `m.empresa`, `m.usuario` | Quién y dónde |
+| `m.empresa`, `m.usuario` | Quién y dónde. `m.empresa.moneda` y `m.empresa.zona` |
 
 `barra: Componente` en `ui/index.ts` queda fija al pie y sigue al cambiar de
 pantalla, de módulo o de empresa, como el reproductor de `modulos/musica`.

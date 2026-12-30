@@ -131,7 +131,7 @@ func (p *Plataforma) conGoogle(ctx context.Context) (*ingresoOIDC, error) {
 		if err != nil {
 			return nil, fmt.Errorf("conectar con Google: %w", err)
 		}
-		p.google.ingreso = p.nuevoIngreso(prov, p.cfg.GoogleEmisor, p.cfg.GoogleID, p.cfg.GoogleClave, oidc.ScopeOpenID, "email")
+		p.google.ingreso = p.nuevoIngreso(prov, p.cfg.GoogleEmisor, p.cfg.GoogleID, p.cfg.GoogleClave, oidc.ScopeOpenID, "email", "profile")
 	}
 	return p.google.ingreso, nil
 }

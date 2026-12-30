@@ -60,7 +60,7 @@ func problemasEsquema(t *testing.T, e *Entorno) (problemas []string) {
 		 WHERE n.nspname NOT IN ('pg_catalog', 'information_schema', 'sdk', $1) AND n.nspname NOT LIKE 'pg\_%'`,
 		`SELECT format('sdk.%s: un módulo no puede crear objetos en sdk', c.relname)
 		 FROM pg_class c WHERE c.relnamespace = 'sdk'::regnamespace AND c.relkind IN ('r','p','v','m','S','f')
-		   AND c.relname NOT IN ('migracion', 'auditoria') AND $1 <> ''`,
+		   AND c.relname NOT IN ('migracion', 'auditoria', 'consumo') AND $1 <> ''`,
 		// Vistas: corren con los permisos de su dueño, que no está sujeto a RLS.
 		`SELECT format('vista %s: agrégale WITH (security_invoker = true)', c.relname)
 		 FROM pg_class c WHERE c.relnamespace = $1::regnamespace AND c.relkind = 'v'
