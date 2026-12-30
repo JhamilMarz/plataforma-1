@@ -23,6 +23,8 @@ type intento struct {
 	Estado, Nonce, Verificador, Volver string
 	Google                             bool
 	Vence                              time.Time
+	// Alta es la empresa que quiere registrar quien va a Google.
+	Alta *altaEmpresa `json:",omitempty"`
 }
 
 const duraIntento = 30 * time.Minute
@@ -33,24 +35,38 @@ var contextoIntento = []byte("ingreso")
 // ?metodo=codigo pide todo de nuevo, para usar el segundo factor.
 func (p *Plataforma) entrar(w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
-	i := intento{Estado: nuevoCodigo(), Nonce: nuevoCodigo(), Verificador: oauth2.GenerateVerifier(),
-		Volver: destinoSeguro(q.Get("volver")), Google: q.Get("metodo") == "google" && p.cfg.GoogleID != "", Vence: time.Now().Add(duraIntento)}
-	con, err := p.ingresoDe(r.Context(), i)
+	i := nuevoIntento(destinoSeguro(q.Get("volver")), q.Get("metodo") == "google" && p.cfg.GoogleID != "")
+	destino, err := p.empezarIngreso(r.Context(), w, i, q.Get("metodo") == "codigo")
 	if err != nil {
 		return err
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	http.Redirect(w, r, destino, http.StatusSeeOther)
+	return nil
+}
+
+func nuevoIntento(volver string, google bool) intento {
+	return intento{Estado: nuevoCodigo(), Nonce: nuevoCodigo(), Verificador: oauth2.GenerateVerifier(),
+		Volver: volver, Google: google, Vence: time.Now().Add(duraIntento)}
+}
+
+// empezarIngreso guarda el intento en el navegador y devuelve a dónde ir. Con
+// deNuevo, el proveedor pide la contraseña aunque ya haya entrado.
+func (p *Plataforma) empezarIngreso(ctx context.Context, w http.ResponseWriter, i intento, deNuevo bool) (string, error) {
+	con, err := p.ingresoDe(ctx, i)
+	if err != nil {
+		return "", err
 	}
 	b, err := json.Marshal(i)
 	if err != nil {
-		return err
+		return "", err
 	}
 	p.ponerCookie(w, "ingreso", base64.RawURLEncoding.EncodeToString(p.cifrar(b, contextoIntento)), duraIntento)
 	op := []oauth2.AuthCodeOption{oidc.Nonce(i.Nonce), oauth2.S256ChallengeOption(i.Verificador)}
-	if q.Get("metodo") == "codigo" {
+	if deNuevo {
 		op = append(op, oauth2.SetAuthURLParam("prompt", "login"))
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, con.oauth.AuthCodeURL(i.Estado, op...), http.StatusSeeOther)
-	return nil
+	return con.oauth.AuthCodeURL(i.Estado, op...), nil
 }
 
 func (p *Plataforma) ingresoDe(ctx context.Context, i intento) (*ingresoOIDC, error) {
@@ -107,6 +123,7 @@ func (p *Plataforma) retorno(w http.ResponseWriter, r *http.Request) error {
 		AMR        []string
 		Correo     string `json:"email"`
 		Verificado bool   `json:"email_verified"`
+		Nombre     string `json:"name"`
 	}
 	if err := id.Claims(&datos); err != nil {
 		return err
@@ -114,9 +131,10 @@ func (p *Plataforma) retorno(w http.ResponseWriter, r *http.Request) error {
 
 	if i.Google && datos.Verificado {
 		// Quien ya aceptó una invitación puede entrar con el Google de ese
-		// mismo correo. Es seguro porque nadie se registra por su cuenta.
+		// mismo correo. Es seguro porque toda persona ya demostró que el suyo
+		// lo es: abrió un enlace que le llegó, o entró con su Google.
 		if _, err := p.bd.Exec(ctx, `INSERT INTO plataforma.identidad (emisor, sujeto, usuario_id)
-			SELECT $1, $2, id FROM plataforma.usuario WHERE correo = lower($3) AND activo AND NOT demo ON CONFLICT DO NOTHING`,
+			SELECT $1, $2, id FROM plataforma.usuario WHERE correo = lower($3) AND activo ON CONFLICT DO NOTHING`,
 			con.emisor, id.Subject, datos.Correo); err != nil {
 			return err
 		}
@@ -132,6 +150,36 @@ func (p *Plataforma) retorno(w http.ResponseWriter, r *http.Request) error {
 	var cred *credencial
 	if !i.Google {
 		cred = &credencial{Refresh: tok.RefreshToken, ID: crudo, vence: tok.Expiry}
+	}
+	volver := i.Volver
+	if i.Google && datos.Verificado && i.Alta != nil {
+		// Registró su empresa antes de ir a Google. Puede que ya tuviera cuenta.
+		correo, ok := normalizarCorreo(datos.Correo)
+		if !ok {
+			return avisar("sin_cuenta")
+		}
+		nombre, ok := nombrePersona(datos.Nombre)
+		if !ok {
+			nombre, _, _ = strings.Cut(correo, "@")
+		}
+		var slug string
+		err := pgx.BeginFunc(ctx, p.bd, func(tx pgx.Tx) (err error) {
+			usuario, slug, err = p.registrarPersona(ctx, tx, con.emisor, id.Subject, correo, nombre, *i.Alta)
+			return err
+		})
+		if errors.Is(err, errDemos) {
+			return avisar("limite_demos")
+		}
+		if err != nil {
+			return err
+		}
+		activo, volver = slug != "", "/t/"+slug
+	} else if !activo && usuario == "" && !i.Google {
+		slug := ""
+		if usuario, slug, err = p.completarRegistro(ctx, con.emisor, id.Subject); err != nil {
+			return err
+		}
+		activo, volver = slug != "", "/t/"+slug
 	}
 	if !activo { // tampoco existe
 		p.cerrarEnProveedor(ctx, cred)
@@ -151,7 +199,7 @@ func (p *Plataforma) retorno(w http.ResponseWriter, r *http.Request) error {
 	if err := p.abrirSesion(ctx, w, sesionNueva{usuario, !i.Google && slices.Contains(datos.AMR, p.cfg.segundoFactor()), dura, cred}); err != nil {
 		return err
 	}
-	http.Redirect(w, r, i.Volver, http.StatusSeeOther)
+	http.Redirect(w, r, volver, http.StatusSeeOther)
 	return nil
 }
 

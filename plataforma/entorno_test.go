@@ -86,6 +86,7 @@ func (e *entorno) cambiarA(proveedor string) {
 	if e.p, err = Nueva(e.t.Context(), cfg, e.app, slog.New(slog.NewTextHandler(e.t.Output(), nil)), e.modulos...); err != nil {
 		e.t.Fatal(err)
 	}
+	e.p.pausaRegistro = 0
 }
 
 func (e *entorno) navegador() *navegador { return nuevoNavegador(e.t, e.url) }

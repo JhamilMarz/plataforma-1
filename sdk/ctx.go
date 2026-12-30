@@ -15,6 +15,10 @@ type Empresa struct {
 	ID     string `json:"id"`
 	Slug   string `json:"slug"`
 	Nombre string `json:"nombre"`
+	// Moneda es un código ISO 4217, por ejemplo BOB. Zona es la zona horaria,
+	// por ejemplo America/La_Paz.
+	Moneda string `json:"moneda"`
+	Zona   string `json:"zona"`
 }
 
 // Usuario es quien hace la petición. El ID es propio de la plataforma y no
@@ -34,9 +38,10 @@ type Ctx struct {
 	usuario   Usuario
 	permisos  map[string]bool
 	respuesta *respuesta
+	topes     Topes
+	equipo    func(ctx context.Context, permiso string) ([]Usuario, error)
 
 	archivos       Almacen
-	sinArchivos    bool
 	nuevos, borrar []string // claves del almacén
 	alTerminar     []func()
 }
@@ -59,10 +64,24 @@ func (c *Ctx) Usuario() Usuario { return c.usuario }
 // Puede comprueba un permiso adicional al que ya exige la ruta.
 func (c *Ctx) Puede(permiso string) bool { return c.permisos[permiso] }
 
+// Equipo devuelve las personas de la empresa que tienen ese permiso, ordenadas
+// por nombre. Sirve para elegir a quién se asigna algo.
+func (c *Ctx) Equipo(permiso string) ([]Usuario, error) {
+	us, err := c.equipo(c.r.Context(), permiso)
+	if us == nil {
+		us = []Usuario{}
+	}
+	return us, err
+}
+
 // Tx abre una transacción limitada a la empresa actual. Si f devuelve un
 // error, se deshacen todos los cambios.
 func (c *Ctx) Tx(f func(tx Tx) error) error {
-	return EnTx(c.r.Context(), c.bd, c.modulo, c.empresa, c.usuario, f)
+	topes := &c.topes
+	if c.r.Method == http.MethodGet { // no cambia datos, así que no hay qué contar
+		topes = nil
+	}
+	return enTx(c.r.Context(), c.bd, c.modulo, c.empresa, c.usuario, topes, f)
 }
 
 const maxCuerpo = 1 << 20
@@ -179,9 +198,10 @@ type Peticion struct {
 	Empresa  Empresa
 	Usuario  Usuario
 	Permisos map[string]bool
-	// Archivos es nil si no hay almacén. SinArchivos impide subir, como en la Demo.
-	Archivos    Almacen
-	SinArchivos bool
+	Archivos Almacen // nil si no hay
+	Topes    Topes
+	// Equipo busca a las personas de la empresa con un permiso.
+	Equipo func(ctx context.Context, permiso string) ([]Usuario, error)
 	// Responder envía una respuesta JSON o vacía.
 	Responder func(estado int, cuerpo []byte)
 	// Avisar registra un fallo que ya no cambia la respuesta.
@@ -192,7 +212,7 @@ type Peticion struct {
 // envió nada. Uso del anfitrión.
 func Atender(p Peticion, h Handler) error {
 	c := &Ctx{r: p.R, w: p.W, bd: p.BD, modulo: p.Modulo, empresa: p.Empresa, usuario: p.Usuario, permisos: p.Permisos,
-		archivos: p.Archivos, sinArchivos: p.SinArchivos}
+		archivos: p.Archivos, topes: p.Topes, equipo: p.Equipo}
 	bien := false
 	defer func() { // también si el handler entra en pánico
 		if err := c.limpiarArchivos(bien); err != nil {

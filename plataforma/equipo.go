@@ -2,6 +2,7 @@ package plataforma
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"net/http"
 	"slices"
@@ -23,6 +24,8 @@ type miembro struct {
 	Nombre string   `json:"nombre"`
 	Correo string   `json:"correo"`
 	Roles  []string `json:"roles"`
+	// Maneja indica que quien pregunta puede cambiarla o quitarla.
+	Maneja bool `json:"maneja"`
 }
 
 type pendiente struct {
@@ -30,6 +33,7 @@ type pendiente struct {
 	Correo  string    `json:"correo"`
 	Roles   []string  `json:"roles"`
 	VenceEn time.Time `json:"vence_en"`
+	Maneja  bool      `json:"maneja"`
 }
 
 type rol struct {
@@ -37,6 +41,8 @@ type rol struct {
 	Nombre     string   `json:"nombre"`
 	Administra bool     `json:"administra"`
 	Permisos   []string `json:"permisos"`
+	// Maneja indica que quien pregunta puede dar y quitar este rol.
+	Maneja bool `json:"maneja"`
 }
 
 type permiso struct {
@@ -67,29 +73,65 @@ type accesoSoporte struct {
 }
 
 func (p *Plataforma) rutasEquipo(poner func(string, func(http.ResponseWriter, *http.Request) error)) {
-	// administra exige el permiso y entrega la empresa ya comprobada.
-	administra := func(f func(http.ResponseWriter, *http.Request, anfitrion.Acceso) error) func(http.ResponseWriter, *http.Request) error {
-		return func(w http.ResponseWriter, r *http.Request) error {
-			a, err := p.Resolver(r, r.PathValue("empresa"))
-			if err != nil {
-				return err
-			}
-			if !a.Permisos[permisoEquipo] {
-				return anfitrion.ErrSinAcceso
-			}
-			return f(w, r, a)
-		}
-	}
+	type atender = func(http.ResponseWriter, *http.Request, anfitrion.Acceso) error
+	equipo := func(f atender) func(http.ResponseWriter, *http.Request) error { return p.conPermiso(permisoEquipo, f) }
+	empresa := func(f atender) func(http.ResponseWriter, *http.Request) error { return p.conPermiso(permisoEmpresa, f) }
 	const base = "/api/t/{empresa}/equipo"
-	poner("GET "+base, administra(p.verEquipo))
-	poner("POST "+base+"/invitaciones", administra(p.invitarMiembro))
-	poner("DELETE "+base+"/invitaciones/{id}", administra(p.anularInvitacion))
-	poner("PUT "+base+"/miembros/{id}", administra(p.cambiarMiembro))
-	poner("DELETE "+base+"/miembros/{id}", administra(p.quitarMiembro))
-	poner("POST "+base+"/roles", administra(p.guardarRol))
-	poner("PUT "+base+"/roles/{id}", administra(p.guardarRol))
-	poner("DELETE "+base+"/roles/{id}", administra(p.borrarRol))
+	poner("GET "+base, equipo(p.verEquipo))
+	poner("POST "+base+"/invitaciones", equipo(p.invitarMiembro))
+	poner("DELETE "+base+"/invitaciones/{id}", equipo(p.anularInvitacion))
+	poner("PUT "+base+"/miembros/{id}", equipo(p.cambiarMiembro))
+	poner("DELETE "+base+"/miembros/{id}", equipo(p.quitarMiembro))
+	poner("POST "+base+"/roles", empresa(p.guardarRol))
+	poner("PUT "+base+"/roles/{id}", empresa(p.guardarRol))
+	poner("DELETE "+base+"/roles/{id}", empresa(p.borrarRol))
 }
+
+// conPermiso exige un permiso y entrega la empresa ya comprobada.
+func (p *Plataforma) conPermiso(permiso string, f func(http.ResponseWriter, *http.Request, anfitrion.Acceso) error) func(http.ResponseWriter, *http.Request) error {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		a, err := p.Resolver(r, r.PathValue("empresa"))
+		if err != nil {
+			return err
+		}
+		if !a.Permisos[permiso] {
+			return anfitrion.ErrSinAcceso
+		}
+		return f(w, r, a)
+	}
+}
+
+// alcanza dice si quien tiene el acceso puede dar o quitar un rol. Es toda la
+// jerarquía: Administrador alcanza a todos, y quien solo gestiona el equipo a
+// los roles que no tienen más permisos que los suyos ni gestionan el equipo. Así
+// nadie se da más acceso, ni toca a sus pares o a quien está por encima.
+func alcanza(a anfitrion.Acceso, r rol) bool {
+	return a.Permisos[permisoEmpresa] || !r.Administra && !slices.ContainsFunc(r.Permisos, func(x string) bool { return x == permisoEquipo || !a.Permisos[x] })
+}
+
+var errJerarquia error = &sdk.Error{Estado: 403, Codigo: "fuera_de_alcance", Mensaje: "Solo puedes gestionar a personas y roles con menos permisos que tú. Pídelo a quien administra la empresa."}
+
+const rolesDe = `SELECT id::text, nombre, administra, ARRAY(SELECT permiso FROM plataforma.rol_permiso rp WHERE rp.tenant_id = r.tenant_id AND rp.rol_id = r.id ORDER BY 1), false
+	FROM plataforma.rol r WHERE tenant_id = $1 `
+
+// exigirAlcance falla si alguno de los roles que da la consulta no se alcanza.
+func exigirAlcance(ctx context.Context, tx pgx.Tx, a anfitrion.Acceso, cuales string, args ...any) error {
+	rs, err := filas[rol](ctx, tx, rolesDe+`AND r.id IN (`+cuales+`)`, append([]any{a.Empresa.ID}, args...)...)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(rs, func(r rol) bool { return !alcanza(a, r) }) {
+		return errJerarquia
+	}
+	return nil
+}
+
+const (
+	rolesElegidos   = `SELECT unnest($2::uuid[])`
+	rolesDeMiembro  = `SELECT rol_id FROM plataforma.membresia_rol WHERE tenant_id = $1 AND usuario_id = $2`
+	rolesDeInvitado = `SELECT ir.rol_id FROM plataforma.invitacion_rol ir JOIN plataforma.invitacion i ON (i.tenant_id, i.id) = (ir.tenant_id, ir.invitacion_id)
+		WHERE i.tenant_id = $1 AND i.aceptada_en IS NULL AND i.vence_en > now() AND `
+)
 
 func filas[T any](ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -111,26 +153,38 @@ func (p *Plataforma) verEquipo(w http.ResponseWriter, r *http.Request, a anfitri
 	var err error
 	if e.Miembros, err = filas[miembro](ctx, p.bd, `
 		SELECT u.id::text, u.nombre, u.correo,
-		  ARRAY(SELECT rol_id::text FROM plataforma.membresia_rol mr WHERE mr.tenant_id = m.tenant_id AND mr.usuario_id = m.usuario_id)
+		  ARRAY(SELECT rol_id::text FROM plataforma.membresia_rol mr WHERE mr.tenant_id = m.tenant_id AND mr.usuario_id = m.usuario_id), false
 		FROM plataforma.membresia m JOIN plataforma.usuario u ON u.id = m.usuario_id
 		WHERE m.tenant_id = $1 ORDER BY u.nombre, u.id`, t); err != nil {
 		return err
 	}
 	if e.Invitaciones, err = filas[pendiente](ctx, p.bd, `
-		SELECT id::text, correo, ARRAY(SELECT rol_id::text FROM plataforma.invitacion_rol ir WHERE ir.tenant_id = i.tenant_id AND ir.invitacion_id = i.id), vence_en
+		SELECT id::text, correo, ARRAY(SELECT rol_id::text FROM plataforma.invitacion_rol ir WHERE ir.tenant_id = i.tenant_id AND ir.invitacion_id = i.id), vence_en, false
 		FROM plataforma.invitacion i WHERE tenant_id = $1 AND aceptada_en IS NULL AND vence_en > now() ORDER BY id DESC`, t); err != nil {
 		return err
 	}
-	if e.Roles, err = filas[rol](ctx, p.bd, `
-		SELECT id::text, nombre, administra, ARRAY(SELECT permiso FROM plataforma.rol_permiso rp WHERE rp.tenant_id = r.tenant_id AND rp.rol_id = r.id ORDER BY 1)
-		FROM plataforma.rol r WHERE tenant_id = $1 ORDER BY administra DESC, nombre`, t); err != nil {
+	if e.Roles, err = filas[rol](ctx, p.bd, rolesDe+`ORDER BY administra DESC, nombre`, t); err != nil {
 		return err
+	}
+	alcanzados := map[string]bool{}
+	for i, r := range e.Roles {
+		e.Roles[i].Maneja = alcanza(a, r)
+		alcanzados[r.ID] = e.Roles[i].Maneja
+	}
+	todos := func(ids []string) bool {
+		return !slices.ContainsFunc(ids, func(id string) bool { return !alcanzados[id] })
+	}
+	for i, m := range e.Miembros {
+		e.Miembros[i].Maneja = todos(m.Roles)
+	}
+	for i, x := range e.Invitaciones {
+		e.Invitaciones[i].Maneja = todos(x.Roles)
 	}
 	if e.Soporte, err = filas[accesoSoporte](ctx, p.bd, `SELECT x.id::text, u.nombre, x.motivo, x.desde, x.hasta
 		FROM plataforma.soporte x JOIN plataforma.usuario u ON u.id = x.usuario_id WHERE x.tenant_id = $1 ORDER BY x.id DESC LIMIT 20`, t); err != nil {
 		return err
 	}
-	e.Modulos = []moduloPermisos{}
+	e.Modulos = []moduloPermisos{{Nombre: "Empresa", Permisos: []permiso{{permisoEquipo, "Invitar personas y darles roles con menos permisos que el suyo"}}}}
 	for _, m := range p.manifiestos {
 		if !a.Modulos[m.ID] {
 			continue
@@ -215,7 +269,18 @@ func (p *Plataforma) invitarMiembro(w http.ResponseWriter, r *http.Request, a an
 	if !p.limiteCorreos.permitir(a.Empresa.ID) {
 		return &sdk.Error{Estado: 429, Codigo: "demasiadas_invitaciones", Mensaje: "Enviaron muchas invitaciones. Espera una hora y vuelve a probar."}
 	}
+	if a.Vencida() {
+		return anfitrion.ErrVencida
+	}
 	err := pgx.BeginFunc(r.Context(), p.bd, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `SELECT 1 FROM plataforma.tenant WHERE id = $1 FOR UPDATE`, a.Empresa.ID); err != nil {
+			return err
+		}
+		// Invitar de nuevo a alguien reemplaza su invitación, así que esa también cuenta.
+		if err := errors.Join(exigirAlcance(r.Context(), tx, a, rolesElegidos, d.Roles),
+			exigirAlcance(r.Context(), tx, a, rolesDeInvitado+`i.correo = $2`, correo)); err != nil {
+			return err
+		}
 		var ya bool
 		if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM plataforma.membresia m JOIN plataforma.usuario u ON u.id = m.usuario_id
 			WHERE m.tenant_id = $1 AND u.correo = $2)`, a.Empresa.ID, correo).Scan(&ya); err != nil {
@@ -223,6 +288,9 @@ func (p *Plataforma) invitarMiembro(w http.ResponseWriter, r *http.Request, a an
 		}
 		if ya {
 			return sdk.ErrDatos(map[string]string{"correo": "Esta persona ya está en el equipo."})
+		}
+		if err := hayLugar(r.Context(), tx, a.Empresa.ID, correo); err != nil {
+			return err
 		}
 		return p.invitarEn(r.Context(), tx, invitacion{correo: correo, creadaPor: &a.Usuario.ID, tenant: &a.Empresa.ID, empresa: a.Empresa.Nombre, roles: d.Roles})
 	})
@@ -239,6 +307,9 @@ func (p *Plataforma) anularInvitacion(w http.ResponseWriter, r *http.Request, a 
 		return err
 	}
 	return p.enEmpresa(w, r, a, "invitacion.anulada", id, func(ctx context.Context, tx pgx.Tx) error {
+		if err := exigirAlcance(ctx, tx, a, rolesDeInvitado+`i.id = $2`, id); err != nil {
+			return err
+		}
 		return unaFila(tx.Exec(ctx, `UPDATE plataforma.invitacion SET vence_en = now()
 			WHERE tenant_id = $1 AND id = $2 AND aceptada_en IS NULL AND vence_en > now()`, a.Empresa.ID, id))
 	})
@@ -259,6 +330,9 @@ func (p *Plataforma) cambiarMiembro(w http.ResponseWriter, r *http.Request, a an
 		return err
 	}
 	return p.enEmpresa(w, r, a, "miembro.roles_cambiados", id, func(ctx context.Context, tx pgx.Tx) error {
+		if err := errors.Join(exigirAlcance(ctx, tx, a, rolesDeMiembro, id), exigirAlcance(ctx, tx, a, rolesElegidos, d.Roles)); err != nil {
+			return err
+		}
 		if err := unaFila(tx.Exec(ctx, `SELECT 1 FROM plataforma.membresia WHERE tenant_id = $1 AND usuario_id = $2`, a.Empresa.ID, id)); err != nil {
 			return err
 		}
@@ -276,6 +350,9 @@ func (p *Plataforma) quitarMiembro(w http.ResponseWriter, r *http.Request, a anf
 		return err
 	}
 	return p.enEmpresa(w, r, a, "miembro.quitado", id, func(ctx context.Context, tx pgx.Tx) error {
+		if err := exigirAlcance(ctx, tx, a, rolesDeMiembro, id); err != nil {
+			return err
+		}
 		return unaFila(tx.Exec(ctx, `DELETE FROM plataforma.membresia WHERE tenant_id = $1 AND usuario_id = $2`, a.Empresa.ID, id))
 	})
 }
@@ -294,7 +371,7 @@ func (p *Plataforma) guardarRol(w http.ResponseWriter, r *http.Request, a anfitr
 		campos["nombre"] = "Escribe un nombre de hasta 60 letras."
 	}
 	// Quien administra ya tiene todos los permisos de los módulos activos.
-	if len(d.Permisos) == 0 || slices.ContainsFunc(d.Permisos, func(x string) bool { return x == permisoEquipo || !a.Permisos[x] }) {
+	if len(d.Permisos) == 0 || slices.ContainsFunc(d.Permisos, func(x string) bool { return x == permisoEmpresa || !a.Permisos[x] }) {
 		campos["permisos"] = "Elige al menos un permiso de la lista."
 	}
 	if len(campos) > 0 {
@@ -324,7 +401,7 @@ func (p *Plataforma) guardarRol(w http.ResponseWriter, r *http.Request, a anfitr
 		// Los permisos de módulos inactivos se conservan: vuelven a valer si
 		// el módulo se reactiva.
 		if _, err := tx.Exec(ctx, `DELETE FROM plataforma.rol_permiso rp WHERE tenant_id = $1 AND rol_id = $2
-			AND split_part(permiso, '.', 1) IN (SELECT modulo FROM plataforma.tenant_modulo WHERE tenant_id = $1)`, a.Empresa.ID, id); err != nil {
+			AND (permiso = $3 OR split_part(permiso, '.', 1) IN (SELECT modulo FROM plataforma.tenant_modulo WHERE tenant_id = $1))`, a.Empresa.ID, id, permisoEquipo); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO plataforma.rol_permiso (tenant_id, rol_id, permiso) SELECT DISTINCT $1::uuid, $2::uuid, unnest($3::text[])`, a.Empresa.ID, id, d.Permisos)

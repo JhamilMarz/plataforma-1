@@ -2,9 +2,10 @@
 <script lang="ts">
   import { Avatar, Aviso, Cabecera, Campo, Confirmar, Menu, Opciones, Tabla, Ventana, comoError, type Api } from '@plataforma/ui'
 
-  interface Miembro { id: string; nombre: string; correo: string; roles: string[] }
-  interface Invitacion { id: string; correo: string; roles: string[]; vence_en: string }
-  interface Rol { id: string; nombre: string; administra: boolean; permisos: string[] }
+  /** maneja: quien mira puede cambiarlo. Es la jerarquía, que decide el servidor. */
+  interface Miembro { id: string; nombre: string; correo: string; roles: string[]; maneja: boolean }
+  interface Invitacion { id: string; correo: string; roles: string[]; vence_en: string; maneja: boolean }
+  interface Rol { id: string; nombre: string; administra: boolean; permisos: string[]; maneja: boolean }
   interface Datos {
     miembros: Miembro[]
     invitaciones: Invitacion[]
@@ -41,7 +42,9 @@
   cargar()
 
   const nombres = (ids: string[]) => datos!.roles.filter((r) => ids.includes(r.id)).map((r) => r.nombre).join(', ')
-  const opcionesRol = $derived(datos?.roles.map((r) => ({ id: r.id, texto: r.nombre })) ?? [])
+  // Solo quien administra la empresa alcanza el rol que la administra.
+  const administra = $derived(datos?.roles.some((r) => r.administra && r.maneja) ?? false)
+  const opcionesRol = $derived(datos?.roles.filter((r) => r.maneja).map((r) => ({ id: r.id, texto: r.nombre })) ?? [])
   const fecha = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'long' })
 
   const hora = new Intl.DateTimeFormat('es', { dateStyle: 'medium', timeStyle: 'short' })
@@ -69,7 +72,7 @@
 
 {#if error}<Aviso tipo="error">{error}</Aviso>{/if}
 {#if datos}
-  <Cabecera titulo="Equipo" accion={vista === 'roles'
+  <Cabecera titulo="Equipo" accion={vista === 'roles' && administra
     ? { texto: 'Nuevo rol', onclick: () => (abierta = { tipo: 'rol', id: '', nombre: '', permisos: [] }) }
     : { texto: 'Invitar persona', onclick: () => (abierta = { tipo: 'invitar', correo: '', roles: [] }) }} />
   <div class="vistas" role="group" aria-label="Ver">
@@ -86,12 +89,12 @@
           <td>{p.correo}</td>
           <td>{nombres(p.roles)}</td>
           <td>
-            <Menu etiqueta="Acciones de {p.nombre}" opciones={[
+            {#if p.maneja}<Menu etiqueta="Acciones de {p.nombre}" opciones={[
               { texto: 'Cambiar roles', alElegir: () => (abierta = { tipo: 'miembro', miembro: p, roles: [...p.roles] }) },
               { texto: 'Quitar del equipo', peligro: true, alElegir: () => (porQuitar = {
                 titulo: '¿Quitar a esta persona?', detalle: `${p.nombre} dejará de entrar a esta empresa. Lo que registró se conserva.`,
                 accion: 'Quitar', ruta: `/miembros/${p.id}` }) },
-            ]} />
+            ]} />{/if}
           </td>
         </tr>
       {/each}
@@ -105,9 +108,9 @@
             <td>{nombres(i.roles)}</td>
             <td>{fecha.format(new Date(i.vence_en))}</td>
             <td>
-              <Menu etiqueta="Acciones de la invitación a {i.correo}" opciones={[{ texto: 'Anular invitación', peligro: true, alElegir: () => (porQuitar = {
+              {#if i.maneja}<Menu etiqueta="Acciones de la invitación a {i.correo}" opciones={[{ texto: 'Anular invitación', peligro: true, alElegir: () => (porQuitar = {
                 titulo: '¿Anular esta invitación?', detalle: `El enlace que recibió ${i.correo} dejará de funcionar.`,
-                accion: 'Anular', ruta: `/invitaciones/${i.id}` }) }]} />
+                accion: 'Anular', ruta: `/invitaciones/${i.id}` }) }]} />{/if}
             </td>
           </tr>
         {/each}
@@ -116,17 +119,20 @@
       <Aviso>No hay invitaciones pendientes.</Aviso>
     {/if}
   {:else if vista === 'roles'}
+    <p>{administra
+      ? 'Un rol junta los permisos de un puesto, como caja o recepción. Quien puede invitar personas solo da roles con menos permisos que el suyo.'
+      : 'Puedes dar los roles con menos permisos que el tuyo. Los cambia quien administra la empresa.'}</p>
     <Tabla columnas={['Rol', 'Permisos']}>
       {#each datos.roles as r (r.id)}
         <tr>
           <td>{r.nombre}</td>
           <td>
-            {#if r.administra}Todo, y administra el equipo{:else}
+            {#if r.administra}Todo, y administra la empresa{:else}
               {datos.modulos.flatMap((m) => m.permisos).filter((p) => r.permisos.includes(p.id)).map((p) => p.texto).join(', ')}
             {/if}
           </td>
           <td>
-            {#if !r.administra}
+            {#if administra && !r.administra}
               <Menu etiqueta="Acciones del rol {r.nombre}" opciones={[
                 { texto: 'Modificar', alElegir: () => (abierta = { tipo: 'rol', id: r.id, nombre: r.nombre,
                   permisos: datos!.modulos.flatMap((m) => m.permisos.map((p) => p.id)).filter((p) => r.permisos.includes(p)) }) },

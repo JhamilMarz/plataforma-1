@@ -21,5 +21,6 @@ Mientras la aplicación esté en modo de prueba, Google solo deja entrar a los
 correos que agregues en **Público > Usuarios de prueba**. Para abrirla a todos,
 publícala desde ahí.
 
-Google confirma quién es la persona, pero no crea cuentas: solo entra quien ya
-aceptó una invitación con ese mismo correo.
+Google confirma quién es la persona. Entra quien ya aceptó una invitación o
+registró su empresa con ese mismo correo. Con el registro abierto, también se
+puede registrar una empresa con Google.

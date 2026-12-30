@@ -8,7 +8,7 @@ import (
 	"os"
 	"path"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"plataforma/sdk"
@@ -19,7 +19,19 @@ import (
 type Disco struct {
 	raiz   *os.Root // no deja salir de la carpeta
 	maximo int64
-	usado  atomic.Int64
+	mu     sync.Mutex
+	usado  int64
+	por    map[string]int64 // lo mismo, por empresa
+}
+
+// sumar anota un cambio de tamaño y devuelve el total.
+func (d *Disco) sumar(clave string, n int64) int64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	empresa, _, _ := strings.Cut(clave, "/")
+	d.usado += n
+	d.por[empresa] += n
+	return d.usado
 }
 
 const parcial = ".parcial"
@@ -36,7 +48,7 @@ func NuevoDisco(carpeta string, maximo int64) (*Disco, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Disco{raiz: raiz, maximo: maximo}
+	d := &Disco{raiz: raiz, maximo: maximo, por: map[string]int64{}}
 	return d, fs.WalkDir(raiz.FS(), ".", func(p string, e fs.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
 			return err
@@ -52,13 +64,24 @@ func NuevoDisco(carpeta string, maximo int64) (*Disco, error) {
 		if strings.HasSuffix(p, parcial) && time.Since(i.ModTime()) > time.Hour {
 			return raiz.Remove(p)
 		}
-		d.usado.Add(i.Size())
+		d.sumar(p, i.Size())
 		return nil
 	})
 }
 
-// Usado es cuánto ocupan los archivos, en bytes.
-func (d *Disco) Usado() int64 { return d.usado.Load() }
+// Total es cuánto ocupan los archivos de todas las empresas, en bytes.
+func (d *Disco) Total() int64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.usado
+}
+
+// Usado es cuánto ocupan los de una empresa.
+func (d *Disco) Usado(empresa string) int64 {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.por[empresa]
+}
 
 // Guardar escribe con otro nombre y lo cambia al terminar, para que nunca se
 // vea un archivo a medias.
@@ -74,7 +97,7 @@ func (d *Disco) Guardar(_ context.Context, clave string, r io.Reader) (n int64, 
 		if err != nil {
 			f.Close()
 			d.raiz.Remove(clave + parcial)
-			d.usado.Add(-n)
+			d.sumar(clave, -n)
 			n = 0
 		}
 	}()
@@ -82,7 +105,7 @@ func (d *Disco) Guardar(_ context.Context, clave string, r io.Reader) (n int64, 
 	for {
 		leidos, fallo := r.Read(b)
 		n += int64(leidos)
-		if d.usado.Add(int64(leidos)) > d.maximo {
+		if d.sumar(clave, int64(leidos)) > d.maximo {
 			return n, ErrSinEspacio
 		}
 		if _, err := f.Write(b[:leidos]); err != nil {
@@ -120,7 +143,7 @@ func (d *Disco) Borrar(_ context.Context, clave string) error {
 		return nil
 	}
 	if err == nil {
-		d.usado.Add(-i.Size())
+		d.sumar(clave, -i.Size())
 	}
 	return err
 }

@@ -9,7 +9,8 @@ Fecha: 2026-12-26
   efecto inmediato, a cambio de una consulta más. _Desde el 2026-12-30 se
   recuerdan unos minutos: ver la decisión 9._
 - **Cada empresa tiene un rol Administrador,** con todos los permisos de sus
-  módulos activos. No se modifica, y siempre debe quedar alguien con él.
+  módulos activos. No se modifica, y siempre debe quedar alguien con él. Quién
+  puede gestionar a quién está en la decisión 12.
 - **Al activar un módulo se crean sus roles sugeridos** en la empresa. Desde ahí
   son de la empresa, que puede cambiarlos. Si el módulo cambia sus sugerencias,
   los roles ya creados no se tocan.

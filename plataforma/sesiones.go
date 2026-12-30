@@ -32,14 +32,13 @@ type sesion struct {
 	Correo      string
 	SuperAdmin  bool // la cuenta es de super admin
 	DobleFactor bool // entró con el segundo factor
-	Demo        bool
 }
 
 type sesionNueva struct {
 	usuario     string
 	dobleFactor bool
 	duracion    duracion
-	credencial  *credencial // nil en la Demo y con Google
+	credencial  *credencial // nil con Google
 }
 
 // credencial es lo que dio el proveedor de identidad. Se guarda cifrada.
@@ -105,13 +104,13 @@ func (p *Plataforma) sesionDe(r *http.Request) (*sesion, error) {
 	var vigente, renovar, vista bool
 	var renovarEnSeg, venceEnSeg float64
 	err := p.bd.QueryRow(ctx, `
-		SELECT u.id::text, u.nombre, u.correo, u.super_admin, s.doble_factor, u.demo,
+		SELECT u.id::text, u.nombre, u.correo, u.super_admin, s.doble_factor,
 		  u.activo AND now() < s.vence_en AND now() < s.vista_en + s.inactividad,
 		  s.renovar_en <= now(), s.vista_en < now() - interval '1 minute',
 		  extract(epoch FROM s.renovar_en - now())::float8, extract(epoch FROM s.vence_en - now())::float8
 		FROM plataforma.sesion s JOIN plataforma.usuario u ON u.id = s.usuario_id
 		WHERE s.huella = $1`, s.huella).
-		Scan(&s.UsuarioID, &s.Nombre, &s.Correo, &s.SuperAdmin, &s.DobleFactor, &s.Demo, &vigente, &renovar, &vista, &renovarEnSeg, &venceEnSeg)
+		Scan(&s.UsuarioID, &s.Nombre, &s.Correo, &s.SuperAdmin, &s.DobleFactor, &vigente, &renovar, &vista, &renovarEnSeg, &venceEnSeg)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, anfitrion.ErrSinSesion
 	}
@@ -226,11 +225,11 @@ func (p *Plataforma) cerrarEnProveedor(ctx context.Context, c *credencial) {
 	}
 }
 
-// Limpiar cierra las sesiones vencidas y reinicia la Demo, hasta que ctx termine.
+// Limpiar cierra las sesiones y los registros vencidos, hasta que ctx termine.
 func (p *Plataforma) Limpiar(ctx context.Context) {
 	for t := time.NewTicker(10 * time.Minute); ; {
 		p.memoria.limpiar()
-		if err := errors.Join(p.limpiarUna(ctx), p.reiniciarDemoSiToca(ctx)); err != nil && ctx.Err() == nil {
+		if err := p.limpiarUna(ctx); err != nil && ctx.Err() == nil {
 			p.log.Error("tareas periódicas", "error", err)
 		}
 		select {
@@ -248,6 +247,8 @@ func (p *Plataforma) limpiarUna(ctx context.Context) error {
 		return err
 	}
 	hs, err := pgx.CollectRows(filas, pgx.RowTo[[]byte])
+	_, fallo := p.bd.Exec(ctx, `DELETE FROM plataforma.registro WHERE vence_en <= now()`)
+	err = errors.Join(err, fallo)
 	for _, h := range hs {
 		err = errors.Join(err, p.cerrarSesion(ctx, h))
 	}
@@ -303,7 +304,8 @@ type respuestaYo struct {
 	Empresas   []empresaBreve `json:"empresas"`
 	// Soporte son las empresas con un acceso de soporte abierto.
 	Soporte []empresaBreve `json:"soporte"`
-	Demo    bool           `json:"demo"`
+	// Registro indica que puede registrar otra empresa.
+	Registro bool `json:"registro"`
 }
 
 type empresaBreve struct {
@@ -316,7 +318,7 @@ func (p *Plataforma) yo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	y := respuestaYo{ID: s.UsuarioID, Nombre: s.Nombre, Correo: s.Correo, Demo: s.Demo}
+	y := respuestaYo{ID: s.UsuarioID, Nombre: s.Nombre, Correo: s.Correo}
 	if s.SuperAdmin {
 		y.SuperAdmin = "falta_codigo"
 		if s.DobleFactor {
@@ -330,6 +332,9 @@ func (p *Plataforma) yo(w http.ResponseWriter, r *http.Request) error {
 	if y.Soporte, err = filas[empresaBreve](r.Context(), p.bd, `SELECT DISTINCT t.slug, t.nombre FROM plataforma.soporte x
 		JOIN plataforma.tenant t ON t.id = x.tenant_id WHERE x.usuario_id = $1 AND x.hasta > now() AND $2 ORDER BY t.nombre`,
 		s.UsuarioID, s.SuperAdmin && s.DobleFactor); err != nil {
+		return err
+	}
+	if err := p.bd.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM plataforma.oferta)`).Scan(&y.Registro); err != nil {
 		return err
 	}
 	return anfitrion.JSON(w, 200, y)

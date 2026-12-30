@@ -2,6 +2,9 @@
 
 Fecha: 2026-12-26
 
+_Desde el 2026-12-30 no hay Demo abierta: cada empresa se registra. Ver la
+decisión 12._
+
 ## Decisiones
 - **El super admin no ve los datos de las empresas.** El panel muestra empresas,
   personas y actividad. Para ver datos abre un acceso de soporte con un motivo:

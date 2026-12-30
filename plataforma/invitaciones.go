@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -151,11 +150,14 @@ func (p *Plataforma) aceptarInvitacion(w http.ResponseWriter, r *http.Request) e
 		if err != nil {
 			return err
 		}
+		if err := reservarCorreo(ctx, tx, correo); err != nil {
+			return err
+		}
 		err = tx.QueryRow(ctx, `SELECT id::text FROM plataforma.usuario WHERE correo = $1`, correo).Scan(&usuario)
 		if nueva = errors.Is(err, pgx.ErrNoRows); nueva {
-			d.Nombre = strings.TrimSpace(d.Nombre)
-			if n := utf8.RuneCountInString(d.Nombre); n == 0 || n > 120 {
-				return sdk.ErrDatos(map[string]string{"nombre": "Escribe tu nombre, de hasta 120 letras."})
+			var ok bool
+			if d.Nombre, ok = nombrePersona(d.Nombre); !ok {
+				return sdk.ErrDatos(map[string]string{"nombre": errNombrePersona})
 			}
 			err = tx.QueryRow(ctx, `INSERT INTO plataforma.usuario (correo, nombre) VALUES ($1, $2) RETURNING id::text`, correo, d.Nombre).Scan(&usuario)
 		}

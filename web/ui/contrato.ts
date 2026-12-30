@@ -6,7 +6,8 @@ import type { Api } from './api.ts'
 export interface ContextoModulo {
   /** Cliente de la API del módulo. Las rutas son relativas: `m.api.get('/')`. */
   api: Api
-  empresa: { id: string; slug: string; nombre: string }
+  /** moneda es un código como BOB; zona, una como America/La_Paz. */
+  empresa: { id: string; slug: string; nombre: string; moneda: string; zona: string }
   usuario: { id: string; nombre: string }
   /** Oculta lo que la persona no puede usar. El servidor lo comprueba siempre. */
   puede(permiso: string): boolean
