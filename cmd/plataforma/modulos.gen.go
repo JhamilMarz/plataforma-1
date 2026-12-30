@@ -2,9 +2,10 @@
 package main
 
 import (
+	"plataforma/modulos/dental"
 	"plataforma/modulos/musica"
 	"plataforma/modulos/productos"
 	"plataforma/sdk"
 )
 
-func modulos() []sdk.Modulo { return []sdk.Modulo{musica.Nuevo(), productos.Nuevo()} }
+func modulos() []sdk.Modulo { return []sdk.Modulo{dental.Nuevo(), musica.Nuevo(), productos.Nuevo()} }

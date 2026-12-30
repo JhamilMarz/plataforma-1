@@ -1,0 +1,41 @@
+id: dental
+nombre: Dental
+version: 0.1.0
+sdk: 1
+permisos:
+  dental.ver: Ver agenda, pacientes, presupuestos y tratamientos
+  dental.agendar: Crear y cambiar citas y pacientes
+  dental.clinica: Ver la historia clínica, el odontograma y los archivos
+  dental.atender: Atender y escribir en la historia clínica
+  dental.presupuestar: Crear y aprobar presupuestos
+  dental.cobrar: Cobrar y manejar su propia caja
+  dental.finanzas: Ver finanzas, reportes y todas las cajas, y registrar gastos
+  dental.configurar: Cambiar consultorio, especialistas y tratamientos
+roles_sugeridos:
+  Encargado: [dental.ver, dental.agendar, dental.clinica, dental.atender, dental.presupuestar, dental.cobrar, dental.finanzas, dental.configurar]
+  Especialista: [dental.ver, dental.agendar, dental.clinica, dental.atender, dental.presupuestar]
+  Recepción: [dental.ver, dental.agendar, dental.presupuestar, dental.cobrar]
+  Caja: [dental.ver, dental.cobrar]
+menu:
+  - {texto: Inicio, ruta: /, permiso: dental.ver}
+  - {texto: Agenda, ruta: /agenda, permiso: dental.ver}
+  - {texto: Pacientes, ruta: /pacientes, permiso: dental.ver}
+  - {texto: Presupuestos, ruta: /presupuestos, permiso: dental.ver}
+  - {texto: Caja, ruta: /caja, permiso: dental.cobrar}
+  - {texto: Finanzas, ruta: /finanzas, permiso: dental.finanzas}
+  - {texto: Reportes, ruta: /reportes, permiso: dental.finanzas}
+  - {texto: Ajustes, ruta: /ajustes, permiso: dental.configurar}
+tablas:
+  - {nombre: ajustes, datos_sensibles: false}
+  - {nombre: especialista, datos_sensibles: false}
+  - {nombre: tratamiento, datos_sensibles: false}
+  - {nombre: paciente, datos_sensibles: true}
+  - {nombre: antecedentes, datos_sensibles: true}
+  - {nombre: cita, datos_sensibles: true}
+  - {nombre: evolucion, datos_sensibles: true}
+  - {nombre: hallazgo, datos_sensibles: true}
+  - {nombre: presupuesto, datos_sensibles: true}
+  - {nombre: linea, datos_sensibles: true}
+  - {nombre: caja, datos_sensibles: false}
+  - {nombre: movimiento, datos_sensibles: true}
+  - {nombre: archivo, datos_sensibles: true}
