@@ -8,7 +8,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | Carpeta | Qué contiene |
 |---|---|
 | `sdk/` | Contrato: lo único que un módulo puede importar. Guía en `sdk/CONTRATO.md` |
-| `sdk/anfitrion/` | Controles de acceso, migraciones y traslado de empresas |
+| `sdk/anfitrion/` | Controles de acceso, migraciones, traslado de empresas y dónde se guardan los archivos (`docs/archivos.md`) |
 | `sdk/devkit/` | Identidad simulada para el modo aislado |
 | `sdk/conformidad/` | Pruebas que todo módulo debe pasar |
 | `modulos/_plantilla/` | Punto de partida de un módulo |
@@ -29,7 +29,6 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `web/marco/` | Menú lateral, barra superior y navegación |
 | `infra/produccion/` | Despliegue en un servidor. Guía en `docs/despliegue.md` |
 | `web/estilos/tokens.css` | Colores, espacios y tipografía de todo el sistema |
-| `sdk/anfitrion/nube.go`, `disco.go` | Dónde se guardan los archivos: Cloudflare R2 o el servidor. Guía en `docs/archivos.md` |
 | `docs/decisiones/` | Por qué se eligió cada cosa |
 
 ## Comandos
