@@ -17,7 +17,7 @@ Fecha: 2026-12-30. Los pidió el módulo de música.
   otra empresa. Cada petición lleva su empresa y el servidor la comprueba siempre.
 
 ## Consecuencias
-- El respaldo diario **no incluye los archivos**: 14 copias de 5 GB llenarían el
+- El respaldo diario **no incluye los archivos**: 14 copias de 3 GB llenarían el
   disco. Cómo copiarlos está en `docs/despliegue.md`.
 - Si el servidor se apaga justo entre borrar una canción y su archivo, el archivo
   queda ocupando espacio. Nunca pasa al revés.

@@ -22,6 +22,12 @@ común de 720 MB: 1.500 ingresos seguidos sin fallos ni reinicios. En ese tope y
 liberaban caché, así que 1 GB es el mínimo y necesita memoria de intercambio.
 Con Rauthy, el tope común fue de 256 MB. Por eso es el que se usa: decisión 8.
 
+Después se instaló con la guía en una máquina virtual de 512 MB, 1 procesador y
+10 GB, con Ubuntu 24.04 y Docker incluidos. Con 3 GB de archivos y 10 personas
+escuchando música usó hasta 264 MB de 457 disponibles, sin que el sistema cerrara
+nada. Tras un corte brusco, todo volvió solo. La máquina era emulada, así que no
+sirve para medir velocidad.
+
 ## Límites
 - Un servidor es un punto único de falla. Para crecer, se separa la base y se
   agregan instancias de la plataforma, que no guardan estado local salvo el
