@@ -1,0 +1,41 @@
+id: inventario
+nombre: Inventario
+version: 0.1.0
+sdk: 1
+permisos:
+  inventario.ver: Ver productos y existencias
+  inventario.productos: Crear, modificar e importar productos
+  inventario.ajustar: Ajustar existencias y trasladar entre almacenes
+  inventario.vender: Vender, cobrar, llevar su caja y registrar clientes
+  inventario.comprar: Comprar, pagar y registrar proveedores
+  inventario.anular: Anular ventas, compras y pagos, y registrar devoluciones
+  inventario.reportes: Ver costos, ganancias, reportes y las cajas de todos
+  inventario.administrar: Crear y modificar almacenes
+roles_sugeridos: # Administrador lo pone la plataforma
+  Encargado: [inventario.ver, inventario.productos, inventario.ajustar, inventario.vender, inventario.comprar, inventario.anular, inventario.reportes, inventario.administrar]
+  Vendedor: [inventario.ver, inventario.vender]
+  Almacén: [inventario.ver, inventario.productos, inventario.ajustar, inventario.comprar]
+  Consulta: [inventario.ver]
+menu:
+  - {texto: Inicio, ruta: /, permiso: inventario.ver}
+  - {texto: Vender, ruta: /vender, permiso: inventario.vender}
+  - {texto: Caja, ruta: /caja, permiso: inventario.vender}
+  - {texto: Productos, ruta: /productos, permiso: inventario.ver}
+  - {texto: Ventas, ruta: /ventas, permiso: inventario.vender}
+  - {texto: Compras, ruta: /compras, permiso: inventario.comprar}
+  - {texto: Clientes, ruta: /clientes, permiso: inventario.vender}
+  - {texto: Proveedores, ruta: /proveedores, permiso: inventario.comprar}
+  - {texto: Movimientos, ruta: /movimientos, permiso: inventario.ver}
+  - {texto: Reportes, ruta: /reportes, permiso: inventario.reportes}
+  - {texto: Almacenes, ruta: /almacenes, permiso: inventario.administrar}
+tablas:
+  - {nombre: almacen, datos_sensibles: false}
+  - {nombre: articulo, datos_sensibles: false}
+  - {nombre: existencia, datos_sensibles: false}
+  - {nombre: contacto, datos_sensibles: false}
+  - {nombre: numeracion, datos_sensibles: false}
+  - {nombre: orden, datos_sensibles: false}
+  - {nombre: orden_linea, datos_sensibles: false}
+  - {nombre: movimiento, datos_sensibles: false}
+  - {nombre: turno, datos_sensibles: false}
+  - {nombre: pago, datos_sensibles: false}

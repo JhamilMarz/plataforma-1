@@ -14,6 +14,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `modulos/_plantilla/` | Punto de partida de un módulo |
 | `modulos/productos/` | Módulo de prueba y ejemplo completo |
 | `modulos/musica/` | Reproductor de música. Ejemplo de archivos y de barra al pie |
+| `modulos/inventario/` | Productos, ventas, compras, caja y fiado. Ejemplo de importar Excel y de permisos por rol |
 | `plataforma/` | Login, empresas, equipos, panel del super admin y Demo. Los módulos no la importan |
 | `plataforma/proveedor.go` | Quién guarda las cuentas: Rauthy o Keycloak, según `IDENTIDAD` |
 | `plataforma/rauthy/`, `infra/rauthy/` | Lo propio de Rauthy, el que se usa |
