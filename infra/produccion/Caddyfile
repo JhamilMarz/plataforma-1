@@ -9,6 +9,10 @@
 	}
 }
 
+www.{$DOMINIO} {
+	redir https://{$DOMINIO}{uri} permanent
+}
+
 # Solo las pantallas para entrar. La administración de las cuentas no se
 # publica: ni sus páginas ni las claves con que la plataforma la usa por dentro.
 cuentas.{$DOMINIO} {
