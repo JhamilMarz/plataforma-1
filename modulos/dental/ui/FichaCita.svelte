@@ -2,13 +2,15 @@
 <script lang="ts">
   import { Aviso, Boton, Estado, Icono, Menu, comoError, escribirFecha, type ContextoModulo, type Opcion } from '@plataforma/ui'
   import { type Base } from './base.ts'
-  import { ESTADOS, hora, whatsapp } from './comun.ts'
+  import Anular from './Anular.svelte'
+  import { ESTADOS, PARA_CANCELAR, hora, whatsapp } from './comun.ts'
   import type { Cita } from './tipos.gen.ts'
   let { m, base, cita, alCambiar, alEditar, alCerrar }: { m: ContextoModulo; base: Base; cita: Cita; alCambiar: (c: Cita) => void; alEditar: () => void; alCerrar: () => void } = $props()
 
   let ventana: HTMLDialogElement
   let error = $state('')
   let ocupado = $state(false)
+  let cancelando = $state(false)
   $effect(() => ventana.showModal())
 
   const e = $derived(ESTADOS[cita.estado]!)
@@ -18,7 +20,7 @@
   const abierta = $derived(['programada', 'confirmada', 'en_sala'].includes(cita.estado))
   const mas = $derived<Opcion[]>([
     ...(cita.estado === 'programada' ? [{ texto: 'Ya llegó', alElegir: () => pasar('en_sala') }] : []),
-    ...(abierta ? [{ texto: 'Marcar como atendida', alElegir: () => pasar('atendida') }, { texto: 'No asistió', alElegir: () => pasar('no_asistio') }, { texto: 'Cancelar cita', peligro: true, alElegir: () => pasar('cancelada') }] : []),
+    ...(abierta ? [{ texto: 'Marcar como atendida', alElegir: () => pasar('atendida') }, { texto: 'No asistió', alElegir: () => pasar('no_asistio') }, { texto: 'Cancelar cita', peligro: true, alElegir: () => { cancelando = true } }] : []),
     ...(cita.estado === 'atendida' ? [{ texto: 'Volver a en sala', alElegir: () => pasar('en_sala') }] : []),
   ])
 
@@ -41,6 +43,7 @@
     <p>{escribirFecha(cita.fecha, 'larga')}, {hora(cita.inicio)} a {hora(cita.inicio + cita.minutos)}</p>
     <p>{quien}{#if cita.motivo}. {cita.motivo}{/if}</p>
     <p><Estado tipo={e.tipo}>{e.texto}</Estado>{#if cita.telefono}{' '}<span>{cita.telefono}</span>{/if}</p>
+    {#if cita.motivo_cancelacion}<p>Se canceló por: {cita.motivo_cancelacion}</p>{/if}
     {#if error}<Aviso tipo="error">{error}</Aviso>{/if}
     <footer>
       {#if m.puede('dental.atender') && abierta}<Boton tono="principal" href={m.enlace(`/agenda/${cita.id}/atender`)}>Atender</Boton>{/if}
@@ -53,6 +56,10 @@
     </footer>
   </div>
 </dialog>
+{#if cancelando}
+  <Anular titulo="¿Cancelar esta cita?" detalle="Su hora queda libre para otro paciente." accion="Sí, cancelarla" sugeridos={PARA_CANCELAR} alCerrar={() => (cancelando = false)}
+    alAnular={async (motivo) => { const c = await m.api.put<Cita>(`/citas/${cita.id}/estado`, { estado: 'cancelada', motivo }); cancelando = false; alCambiar(c) }} />
+{/if}
 
 <style>
   dialog { width: min(29rem, calc(100vw - 2rem)); padding: 0; border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); color: var(--texto); box-shadow: var(--sombra); }

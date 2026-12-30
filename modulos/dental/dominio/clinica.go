@@ -116,6 +116,15 @@ type Clinica struct {
 	Evoluciones  []Evolucion  `json:"evoluciones"`
 	// Pendientes son las líneas aprobadas que faltan hacer.
 	Pendientes []Linea `json:"pendientes"`
+	// Marcado es lo que se anotó en el odontograma cada día, fuera de una atención.
+	Marcado []Marcado `json:"marcado"`
+}
+
+// Marcado son las piezas que recibieron una marca en una fecha.
+type Marcado struct {
+	Fecha  string `json:"fecha"`
+	Marca  string `json:"marca"`
+	Piezas []int  `json:"piezas"`
 }
 
 // DatosAtencion es lo que se registra al terminar de atender. Un solo envío
@@ -126,6 +135,7 @@ type DatosAtencion struct {
 	Nota           string       `json:"nota"`
 	Indicaciones   string       `json:"indicaciones"`
 	Hechas         []string     `json:"hechas"`      // líneas de un presupuesto
+	Avances        []string     `json:"avances"`     // líneas que siguen en otra sesión
 	Adicionales    []DatosLinea `json:"adicionales"` // hecho hoy sin presupuesto
 	Control        string       `json:"control"`     // próximo control, o vacío
 }
@@ -136,17 +146,24 @@ func (d DatosAtencion) Normalizar() (DatosAtencion, map[string]string) {
 	e.texto("nota", &d.Nota, 0, 5000)
 	e.texto("indicaciones", &d.Indicaciones, 0, 2000)
 	e.fecha("control", d.Control, false)
-	d.Hechas = slices.Clone(d.Hechas)
-	slices.Sort(d.Hechas)
-	d.Hechas = slices.Compact(d.Hechas)
-	if len(d.Hechas) > MaximoLineas {
+	d.Hechas, d.Avances = sinRepetir(d.Hechas), sinRepetir(d.Avances)
+	if len(d.Hechas)+len(d.Avances) > MaximoLineas {
 		e["hechas"] = "Son demasiados tratamientos para una atención."
 	}
+	if slices.ContainsFunc(d.Avances, func(x string) bool { return slices.Contains(d.Hechas, x) }) {
+		e["hechas"] = "Un tratamiento está terminado o sigue en otra sesión, no las dos cosas."
+	}
 	d.Adicionales = normalizarLineas(e, "adicionales", d.Adicionales)
-	if d.Nota == "" && len(d.Hechas) == 0 && len(d.Adicionales) == 0 {
+	if d.Nota == "" && len(d.Hechas) == 0 && len(d.Avances) == 0 && len(d.Adicionales) == 0 {
 		e["nota"] = "Escribe qué se hizo o marca un tratamiento."
 	}
 	return d, e
+}
+
+func sinRepetir(v []string) []string {
+	v = append([]string{}, v...)
+	slices.Sort(v)
+	return slices.Compact(v)
 }
 
 // Motivo de una anulación.

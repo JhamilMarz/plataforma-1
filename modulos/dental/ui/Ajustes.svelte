@@ -18,17 +18,18 @@
     try {
       const b = await pedirBase(m)
       const a = b.ajustes
-      c.valores = { codigo_pais: a.codigo_pais, abre: hora(a.abre), cierra: hora(Math.min(a.cierra, 1439)), telefono: a.telefono, direccion: a.direccion, especialidades: [...a.especialidades], sillones: a.sillones ? String(a.sillones) : '' }
+      c.valores = { codigo_pais: a.codigo_pais, abre: hora(a.abre), cierra: hora(Math.min(a.cierra, 1439)), telefono: a.telefono, direccion: a.direccion, especialidades: [...a.especialidades], sillones: a.sillones ? String(a.sillones) : '', validez: a.validez ? String(a.validez) : '' }
       base = b
     } catch (e) {
       error = comoError(e).message
     }
   }
-  const c = crearFormulario({ codigo_pais: '', abre: '', cierra: '', telefono: '', direccion: '', especialidades: [] as string[], sillones: '' }, {
+  const c = crearFormulario({ codigo_pais: '', abre: '', cierra: '', telefono: '', direccion: '', especialidades: [] as string[], sillones: '', validez: '' }, {
+    validez: [numero({ min: 0, max: 365, decimales: 0 })],
     codigo_pais: [requerido(), patron(/^\d{1,4}$/, 'Escribe solo números. Ejemplo: 591')], abre: [requerido()],
     cierra: [requerido(), (v, t) => (deHora(String(v)) > deHora(String(t.abre)) ? '' : 'Debe cerrar después de abrir.')], telefono: [largo(0, 40)], direccion: [largo(0, 200)], especialidades: [requerido('Elige al menos una.')], sillones: [numero({ min: 0, max: 100, decimales: 0 })],
   }, async (d) => {
-    await m.api.put('/ajustes', { ...d, sillones: Number(d.sillones || 0), abre: deHora(d.abre), cierra: d.cierra === '23:59' ? 1440 : deHora(d.cierra), guardado: true })
+    await m.api.put('/ajustes', { ...d, sillones: Number(d.sillones || 0), validez: Number(d.validez || 0), abre: deHora(d.abre), cierra: d.cierra === '23:59' ? 1440 : deHora(d.cierra), guardado: true })
     notificar('Ajustes guardados')
     await traer()
     if (base!.especialistas.length === 0) parte = 'especialistas'
@@ -89,6 +90,7 @@
     <Campo etiqueta="Sillones o salas" inputmode="numeric" autocomplete="off" bind:valor={c.valores.sillones} error={c.errores.sillones} ayuda="Cuántos pacientes se atienden a la vez. La agenda no dejará pasar de ese número. Vacío: no se controla." />
     <Campo etiqueta="Abre" obligatorio type="time" bind:valor={c.valores.abre} error={c.errores.abre} />
     <Campo etiqueta="Cierra" obligatorio type="time" bind:valor={c.valores.cierra} error={c.errores.cierra} />
+    <Campo etiqueta="Días que vale un presupuesto" inputmode="numeric" autocomplete="off" bind:valor={c.valores.validez} error={c.errores.validez} ayuda="Pasados esos días sale en «Vencidos», para volver a escribirle. Vacío: no vence." />
     <Campo etiqueta="Código de país para WhatsApp" obligatorio inputmode="numeric" bind:valor={c.valores.codigo_pais} error={c.errores.codigo_pais} ayuda="Bolivia 591, Perú 51, México 52." />
     <Campo etiqueta="Teléfono" type="tel" bind:valor={c.valores.telefono} error={c.errores.telefono} ayuda="Sale en presupuestos y recibos." />
     <Campo etiqueta="Dirección" bind:valor={c.valores.direccion} error={c.errores.direccion} />

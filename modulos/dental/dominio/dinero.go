@@ -25,6 +25,8 @@ type Linea struct {
 	Importe        string `json:"importe"`
 	HechaEn        string `json:"hecha_en"`
 	EspecialistaID string `json:"especialista_id"`
+	// Sesiones en que se avanzó sin terminar.
+	Sesiones int `json:"sesiones"`
 }
 
 // DatosLinea es lo que se ingresa. Pieza es nil si es toda la boca.
@@ -90,10 +92,19 @@ type Presupuesto struct {
 	PrimeraCuota string `json:"primera_cuota"`
 	Cuota        string `json:"cuota"`
 	Vencidas     int    `json:"vencidas"` // cuántas ya corresponde pagar
-	Subtotal     string `json:"subtotal"`
-	Total        string `json:"total"`
-	Lineas       int    `json:"lineas"`
-	Hechas       int    `json:"hechas"`
+	// Vence es el último día en que vale el precio, o vacío. Vencido es true si ya
+	// pasó y el paciente no respondió.
+	Vence         string `json:"vence"`
+	Vencido       bool   `json:"vencido"`
+	MotivoRechazo string `json:"motivo_rechazo"`
+	// Pagado es la parte de los pagos del paciente que le toca. Falta es lo que
+	// queda del total. Van vacíos en las listas.
+	Pagado   string `json:"pagado"`
+	Falta    string `json:"falta"`
+	Subtotal string `json:"subtotal"`
+	Total    string `json:"total"`
+	Lineas   int    `json:"lineas"`
+	Hechas   int    `json:"hechas"`
 }
 
 // PresupuestoCompleto agrega sus tratamientos.
@@ -161,9 +172,22 @@ func (d DatosPresupuesto) Normalizar() (DatosPresupuesto, map[string]string) {
 	return d, e
 }
 
-// Estado que se pide para una cita o un presupuesto.
+// Estado que se pide para una cita o un presupuesto. Motivo dice por qué se
+// cancela o no se acepta.
 type Estado struct {
 	Estado string `json:"estado"`
+	Motivo string `json:"motivo"`
+}
+
+// Normalizar limpia los datos y devuelve los errores por campo.
+func (d Estado) Normalizar() (Estado, map[string]string) {
+	e := errores{}
+	min := 0
+	if d.Estado == "cancelada" {
+		min = 1
+	}
+	e.texto("motivo", &d.Motivo, min, 200)
+	return d, e
 }
 
 // Movimiento es dinero que entra (pago, ingreso) o sale (gasto, devolucion).
@@ -184,6 +208,15 @@ type Movimiento struct {
 	AnuladoEn       *time.Time `json:"anulado_en"`
 	MotivoAnulacion string     `json:"motivo_anulacion"`
 	CreadoEn        time.Time  `json:"creado_en"`
+	// Saldo es lo que el paciente debía después, o vacío si no se sabe.
+	Saldo string `json:"saldo"`
+}
+
+// ResumenMovimientos suma los de un filtro, sin los anulados.
+type ResumenMovimientos struct {
+	Ingresos  string `json:"ingresos"`
+	Gastos    string `json:"gastos"`
+	Resultado string `json:"resultado"`
 }
 
 // CategoriasGasto agrupan los gastos en los reportes.
@@ -249,12 +282,16 @@ type Caja struct {
 	Esperado    string     `json:"esperado"`
 	Contado     string     `json:"contado"`
 	Diferencia  string     `json:"diferencia"`
+	Retiro      string     `json:"retiro"` // lo que se sacó al cerrar
+	Queda       string     `json:"queda"`  // lo que quedó para el próximo turno
 	Nota        string     `json:"nota"`
 }
 
 // MiCaja es la caja abierta de quien pregunta, o nil.
 type MiCaja struct {
-	Caja        *Caja        `json:"caja"`
+	Caja *Caja `json:"caja"`
+	// Quedo es el efectivo que dejó en su cierre anterior, si no tiene una abierta.
+	Quedo       string       `json:"quedo"`
 	Movimientos []Movimiento `json:"movimientos"`
 }
 
@@ -273,13 +310,18 @@ func (d DatosApertura) Normalizar() (DatosApertura, map[string]string) {
 // DatosCierre cierra una caja con el efectivo contado.
 type DatosCierre struct {
 	Contado string `json:"contado"`
+	Retiro  string `json:"retiro"` // no más que lo contado
 	Nota    string `json:"nota"`
 }
 
 // Normalizar limpia los datos y devuelve los errores por campo.
 func (d DatosCierre) Normalizar() (DatosCierre, map[string]string) {
 	e := errores{}
+	if d.Retiro == "" {
+		d.Retiro = "0"
+	}
 	e.monto("contado", &d.Contado)
+	e.monto("retiro", &d.Retiro)
 	e.texto("nota", &d.Nota, 0, 300)
 	return d, e
 }
@@ -306,10 +348,61 @@ type Reporte struct {
 	Presupuestado string            `json:"presupuestado"`
 	Aceptado      string            `json:"aceptado"`
 	Meses         Meses             `json:"meses"`
+	Dias          []Dia             `json:"dias"` // solo si el periodo es de hasta 31 días
+	Ocupacion     Ocupacion         `json:"ocupacion"`
+	Cancelaciones []Monto           `json:"cancelaciones"` // motivos, sin monto
+	Rechazos      []Monto           `json:"rechazos"`
+	Respuestas    Respuestas        `json:"respuestas"`
 	Metodos       []Monto           `json:"metodos"`
 	Categorias    []Monto           `json:"categorias"`
 	Tratamientos  []Monto           `json:"tratamientos"`
 	Especialistas []PorEspecialista `json:"especialistas"`
+}
+
+// Dia son los ingresos y gastos de una fecha.
+type Dia struct {
+	Fecha    string `json:"fecha"`
+	Ingresos string `json:"ingresos"`
+	Gastos   string `json:"gastos"`
+}
+
+// Respuestas a los presupuestos del periodo.
+type Respuestas struct {
+	Aceptados  int `json:"aceptados"`
+	Rechazados int `json:"rechazados"`
+	Esperan    int `json:"esperan"`
+	Vencidos   int `json:"vencidos"`
+}
+
+// Ocupacion es qué parte del horario estuvo citada. Lugares son los sillones o,
+// si no se controlan, los especialistas activos. No cuenta los días de la semana
+// sin ninguna cita, porque puede que no se atienda.
+type Ocupacion struct {
+	Porcentaje int              `json:"porcentaje"`
+	Lugares    int              `json:"lugares"`
+	Horas      []HoraDeLaSemana `json:"horas"`
+}
+
+// HoraDeLaSemana es una hora de un día, del 1 (lunes) al 7. Hora es de 0 a 23.
+type HoraDeLaSemana struct {
+	Dia        int `json:"dia"`
+	Hora       int `json:"hora"`
+	Porcentaje int `json:"porcentaje"`
+}
+
+// Balance es el dinero de un año, mes por mes. Inicial es lo que había antes,
+// según lo registrado.
+type Balance struct {
+	Inicial string        `json:"inicial"`
+	Filas   []FilaBalance `json:"filas"`
+}
+
+// FilaBalance es el total de un tipo y una categoría en un mes, del 1 al 12.
+type FilaBalance struct {
+	Mes       int    `json:"mes"`
+	Tipo      string `json:"tipo"`
+	Categoria string `json:"categoria"`
+	Monto     string `json:"monto"`
 }
 
 // Monto es una parte de un total.

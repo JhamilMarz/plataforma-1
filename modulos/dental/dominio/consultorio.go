@@ -17,6 +17,8 @@ type Ajustes struct {
 	Especialidades []string `json:"especialidades"`
 	// Sillones que se usan a la vez. Con 0 la agenda no los controla.
 	Sillones int `json:"sillones"`
+	// Validez en días de un presupuesto. Con 0 no vence.
+	Validez int `json:"validez"`
 	// Guardado es false mientras nadie los revisó.
 	Guardado bool `json:"guardado"`
 }
@@ -39,6 +41,9 @@ func (d Ajustes) Normalizar() (Ajustes, map[string]string) {
 	}
 	if d.Sillones < 0 || d.Sillones > 100 {
 		e["sillones"] = "Escribe entre 0 y 100."
+	}
+	if d.Validez < 0 || d.Validez > 365 {
+		e["validez"] = "Escribe entre 0 y 365."
 	}
 	for _, x := range d.Especialidades {
 		if !slices.ContainsFunc(Especialidades, func(y Especialidad) bool { return y.ID == x }) {

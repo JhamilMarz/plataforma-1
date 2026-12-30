@@ -1,6 +1,6 @@
 <!-- Ficha de un paciente: historia, odontograma, presupuestos, cuenta y archivos. -->
 <script lang="ts">
-  import { Aviso, Boton, Cabecera, Cargando, Detalle, Estado, Interruptor, Menu, Panel, Pestanas, Tabla, Vacio, comoError, escribirFecha, type ContextoModulo } from '@plataforma/ui'
+  import { Aviso, Boton, Cabecera, Cargando, Detalle, Estado, Menu, Panel, Pestanas, Tabla, Vacio, comoError, escribirFecha, type ContextoModulo } from '@plataforma/ui'
   import { pedirBase, type Base } from './base.ts'
   import Alertas from './Alertas.svelte'
   import Archivos from './Archivos.svelte'
@@ -10,7 +10,7 @@
   import VentanaAntecedentes from './VentanaAntecedentes.svelte'
   import VentanaCita from './VentanaCita.svelte'
   import VentanaMovimiento from './VentanaMovimiento.svelte'
-  import { ESTADOS, PRESUPUESTO, TIPOS, METODOS, dinero, entra, hora, texto, whatsapp } from './comun.ts'
+  import { ESTADOS, TIPOS, METODOS, denticionDe, dinero, entra, estadoDe, hora, texto, whatsapp } from './comun.ts'
   import type { Cita, Clinica, Cuenta, DatosHallazgo, Hallazgo, Paciente } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
@@ -24,25 +24,21 @@
   let p = $state.raw<Paciente>()
   let cuenta = $state.raw<Cuenta>()
   let clinica = $state.raw<Clinica>()
-  let citas = $state.raw<Cita[]>()
+  let citas = $state.raw<Cita[]>([])
   let error = $state('')
   let ventana = $state<'' | 'cita' | 'pago' | 'devolucion' | 'antecedentes'>('')
-  let deLeche = $state(false)
+  let denticion = $state('')
 
   async function traer() {
     try {
-      const [b, x, c, h] = await Promise.all([pedirBase(m), m.api.get<Paciente>(`/pacientes/${id}`), m.api.get<Cuenta>(`/pacientes/${id}/cuenta`), clinico ? m.api.get<Clinica>(`/pacientes/${id}/clinica`) : undefined])
-      if (!p) deLeche = x.edad != null && x.edad < 13
-      ;[base, p, cuenta, clinica, error] = [b, x, c, h, '']
+      const [b, x, c, y, h] = await Promise.all([pedirBase(m), m.api.get<Paciente>(`/pacientes/${id}`), m.api.get<Cuenta>(`/pacientes/${id}/cuenta`), m.api.get<Cita[]>(`/pacientes/${id}/citas`), clinico ? m.api.get<Clinica>(`/pacientes/${id}/clinica`) : undefined])
+      denticion ||= denticionDe(x.edad, h?.hallazgos ?? [])
+      ;[base, p, cuenta, citas, clinica, error] = [b, x, c, y, h, '']
     } catch (e) {
       error = comoError(e).message
     }
   }
   traer()
-  async function traerCitas() {
-    try { citas = await m.api.get<Cita[]>(`/pacientes/${id}/citas`) } catch (e) { error = comoError(e).message }
-  }
-  $effect(() => { if (parte === 'citas' && !citas) traerCitas() })
 
   async function marcar(d: DatosHallazgo) {
     try {
@@ -56,6 +52,9 @@
       if (clinica) clinica = { ...clinica, hallazgos: clinica.hallazgos.filter((h) => !ids.includes(h.id)) }
     } catch (e) { error = comoError(e).message }
   }
+  // Vienen de la más nueva a la más antigua: la última que cumple es la próxima.
+  const proxima = $derived(citas.findLast((c) => c.fecha >= (base?.hoy ?? '') && ['programada', 'confirmada', 'en_sala'].includes(c.estado)))
+  const veces = $derived(clinica?.evoluciones.filter((e) => !e.anulada_en).length ?? 0)
   const moneda = $derived(base?.moneda ?? '')
   const conOdontograma = $derived(clinico && base?.especialidades.some((e) => e.odontograma && base!.ajustes.especialidades.includes(e.id)))
   const aviso = $derived(p && base ? whatsapp(p.telefono, base.ajustes, `Hola, ${p.nombre}. Te escribimos de ${m.empresa.nombre}.`) : '')
@@ -77,12 +76,13 @@
       ...(m.puede('dental.presupuestar') ? [{ texto: 'Nuevo presupuesto', href: m.enlace(`/pacientes/${id}/presupuesto`) }] : []),
       ...(m.puede('dental.agendar') ? [{ texto: 'Modificar datos', href: m.enlace(`/pacientes/${id}/editar`) }] : []),
       ...(m.puede('dental.cobrar') ? [{ texto: 'Devolver dinero', alElegir: () => { ventana = 'devolucion' } }] : []),
+      ...(clinico ? [{ texto: 'Imprimir historia clínica', href: m.enlace(`/pacientes/${id}/imprimir`) }] : []),
       { texto: 'Ver datos personales', alElegir: () => { parte = 'datos' } },
     ]} />
   </Cabecera>
   <p class="resumen">
     {#if p.edad != null}<span>{p.edad} años</span>{/if}{#if p.telefono}<span>{p.telefono}{#if aviso}{' '}<a href={aviso} target="_blank" rel="noopener">WhatsApp</a>{/if}</span>{/if}
-    <Saldo saldo={p.saldo} {moneda} />{#if p.proximo_control}<span>Control: {escribirFecha(p.proximo_control)}</span>{/if}{#if !p.activo}<Estado tipo="inactivo">Archivado</Estado>{/if}
+    <Saldo saldo={p.saldo} {moneda} />{#if veces}<span>{veces === 1 ? '1 atención' : `${veces} atenciones`}</span>{/if}{#if proxima}<span>Próxima cita: {escribirFecha(proxima.fecha)}, {hora(proxima.inicio)}</span>{/if}{#if p.proximo_control}<span>Control: {escribirFecha(p.proximo_control)}</span>{/if}{#if !p.activo}<Estado tipo="inactivo">Archivado</Estado>{/if}
   </p>
   {#if clinica}<Alertas a={clinica.antecedentes} alEditar={m.puede('dental.atender') ? () => (ventana = 'antecedentes') : undefined} />{/if}
   <Pestanas etiqueta="Parte de la ficha" bind:valor={parte} opciones={[
@@ -91,12 +91,11 @@
   ]} />
 
   {#if parte === 'historia' && clinica}
-    {#if clinica.evoluciones.length > 0}<Historia {m} {base} evoluciones={clinica.evoluciones} alCambiar={traer} />
-    {:else}<Vacio titulo="Todavía no se atendió" detalle="Al atender queda escrito qué se hizo, quién y cuándo." icono="actividad" />{/if}
+    <Historia {m} {base} {clinica} {cuenta} {citas} alCambiar={traer} />
   {:else if parte === 'odontograma' && clinica}
-    <Odontograma hallazgos={clinica.hallazgos} marcas={base.marcas} {deLeche} alMarcar={m.puede('dental.atender') ? marcar : undefined} alQuitar={quitar} />
-    <div class="pie"><Interruptor etiqueta="Mostrar dientes de leche" bind:valor={deLeche} />
-      {#if m.puede('dental.presupuestar') && problemas > 0}<Boton tono="principal" href={m.enlace(`/pacientes/${id}/presupuesto`)}>Presupuestar lo marcado</Boton>{/if}</div>
+    <Pestanas etiqueta="Dentición" bind:valor={denticion} opciones={[{ id: 'permanente', texto: 'Permanente' }, { id: 'mixta', texto: 'Mixta' }, { id: 'temporal', texto: 'De leche' }]} />
+    <Odontograma hallazgos={clinica.hallazgos} marcas={base.marcas} {denticion} alMarcar={m.puede('dental.atender') ? marcar : undefined} alQuitar={quitar} />
+    <div class="pie">{#if m.puede('dental.presupuestar') && problemas > 0}<Boton tono="principal" href={m.enlace(`/pacientes/${id}/presupuesto`)}>Presupuestar lo marcado</Boton>{/if}</div>
   {:else if parte === 'cuenta'}
     <dl>
       <div><dt>Realizado</dt><dd>{dinero(cuenta.realizado, moneda)}</dd></div>{#if enCuotas}<div><dt>Corresponde pagar hasta hoy</dt><dd>{dinero(cuenta.exigible, moneda)}</dd></div>{/if}<div><dt>Pagado</dt><dd>{dinero(cuenta.pagado, moneda)}</dd></div>
@@ -104,12 +103,13 @@
     </dl>
     <h2>Presupuestos</h2>
     {#if cuenta.presupuestos.length === 0}<p class="nada">Sin presupuestos.</p>{:else}
-      <Tabla acciones={false} columnas={['Número', 'Fecha', 'Avance', 'Estado', { texto: 'Total', numero: true }]}>
+      <Tabla acciones={false} columnas={['Número', 'Fecha', 'Avance', 'Estado', { texto: 'Pagado', numero: true }, { texto: 'Falta pagar', numero: true }, { texto: 'Total', numero: true }]}>
         {#each cuenta.presupuestos as b (b.id)}
           <tr><td><a href={m.enlace(`/presupuestos/${b.id}`)}>{b.directo ? 'Atención' : 'Presupuesto'} {b.numero}</a></td><td>{escribirFecha(b.fecha)}</td><td>{b.hechas} de {b.lineas}{#if b.cuotas && b.estado === 'aprobado'}. Cuota {b.vencidas} de {b.cuotas}{/if}</td>
-            <td><Estado tipo={PRESUPUESTO[b.estado]!.tipo}>{PRESUPUESTO[b.estado]!.texto}</Estado></td><td class="numero fin">{dinero(b.total, moneda)}</td></tr>
+            <td><Estado tipo={estadoDe(b).tipo}>{estadoDe(b).texto}</Estado></td><td class="numero">{#if b.pagado}<span class="solo-celular">{'Pagado '}</span>{dinero(b.pagado, moneda)}{/if}</td><td class="numero">{#if b.falta}<span class="solo-celular">{'Falta '}</span>{dinero(b.falta, moneda)}{/if}</td><td class="numero fin">{dinero(b.total, moneda)}</td></tr>
         {/each}
       </Tabla>
+      <p class="nada">Los pagos cubren primero lo que ya se debe, desde el presupuesto más antiguo.</p>
     {/if}
     <h2>Pagos</h2>
     {#if cuenta.movimientos.length === 0}<p class="nada">Sin pagos.</p>{:else}
@@ -121,10 +121,10 @@
       </Tabla>
     {/if}
   {:else if parte === 'citas'}
-    {#if !citas}<Cargando />{:else if citas.length === 0}<Vacio titulo="Sin citas" icono="calendario" />{:else}
+    {#if citas.length === 0}<Vacio titulo="Sin citas" icono="calendario" />{:else}
       <Tabla acciones={false} columnas={['Fecha', 'Hora', 'Motivo', 'Atiende', 'Estado']}>
         {#each citas as c (c.id)}
-          <tr><td>{escribirFecha(c.fecha)}</td><td>{hora(c.inicio)}</td><td>{c.motivo}</td><td>{base.especialistas.find((x) => x.id === c.especialista_id)?.nombre}</td><td><Estado tipo={ESTADOS[c.estado]!.tipo}>{ESTADOS[c.estado]!.texto}</Estado></td></tr>
+          <tr><td>{escribirFecha(c.fecha)}</td><td>{hora(c.inicio)}</td><td>{c.motivo}{#if c.motivo_cancelacion}<small>{c.motivo_cancelacion}</small>{/if}</td><td>{base.especialistas.find((x) => x.id === c.especialista_id)?.nombre}</td><td><Estado tipo={ESTADOS[c.estado]!.tipo}>{ESTADOS[c.estado]!.texto}</Estado></td></tr>
         {/each}
       </Tabla>
     {/if}
@@ -139,9 +139,9 @@
   {/if}
 
   {#if ventana === 'cita'}
-    <VentanaCita {m} {base} inicial={{ paciente_id: p.id, paciente: p.nombre }} alGuardar={() => { ventana = ''; citas = undefined }} alCerrar={() => (ventana = '')} />
+    <VentanaCita {m} {base} inicial={{ paciente_id: p.id, paciente: p.nombre }} alGuardar={() => { ventana = ''; traer() }} alCerrar={() => (ventana = '')} />
   {:else if ventana === 'pago' || ventana === 'devolucion'}
-    <VentanaMovimiento {m} {base} tipo={ventana} paciente={p} sugerido={ventana === 'pago' ? sugerido : ''} alGuardar={(x) => { ventana = ''; m.ir(`/caja/recibos/${x.id}`) }} alCerrar={() => (ventana = '')} />
+    <VentanaMovimiento {m} {base} tipo={ventana} paciente={p} saldo={cuenta.saldo} cuota={enCuotas?.cuota} sugerido={ventana === 'pago' ? sugerido : ''} alGuardar={(x) => { ventana = ''; m.ir(`/caja/recibos/${x.id}`) }} alCerrar={() => (ventana = '')} />
   {:else if ventana === 'antecedentes' && clinica}
     <VentanaAntecedentes {m} paciente={id} inicial={clinica.antecedentes} condiciones={base.condiciones} alGuardar={() => { ventana = ''; traer() }} alCerrar={() => (ventana = '')} />
   {/if}
@@ -156,5 +156,8 @@
   dd { margin: 0; font-size: 1.125rem; font-variant-numeric: tabular-nums; }
   h2 { margin: var(--e5) 0 var(--e3); font-size: 1rem; font-weight: 600; }
   .nada { color: var(--texto-suave); }
+  small { display: block; color: var(--texto-suave); }
+  .solo-celular { display: none; }
+  @media (max-width: 599px) { .solo-celular { display: inline; } }
   .anulado td { text-decoration: line-through; }
 </style>

@@ -8,7 +8,8 @@ atiende solo y a un equipo, con los mismos pasos.
 ## Recorrido
 Cita, atención, cobro. «Terminar atención» hace en un paso todo lo que sigue:
 escribe la historia, marca lo hecho del presupuesto, actualiza el odontograma,
-cierra la cita y deja la fecha del próximo control.
+cierra la cita y deja la fecha del próximo control. Un tratamiento puede seguir en
+otra sesión: queda en la historia y se cobra al terminar.
 
 ## Entidades
 - Ajustes: horario, especialidades y sillones. La moneda y la zona horaria son
@@ -30,13 +31,18 @@ cierra la cita y deja la fecha del próximo control.
 - Un especialista no tiene dos citas a la misma hora.
 - Con sillones configurados, no hay más citas a la vez que sillones. Con 0 no se
   controlan. Una cita cancelada o a la que no asistieron no ocupa.
-- Una cita ya atendida no se mueve.
+- Una cita ya atendida no se mueve. Cancelar pide el motivo.
+- Al agendar se ven las horas ocupadas. La pantalla las calcula y el servidor
+  vuelve a comprobarlas al guardar.
 
 ### Historia clínica
 - Una atención no se edita ni se borra: se anula con su motivo. Anularla deshace
   lo que cambió en el odontograma, el presupuesto y la cita.
 - Quitar una marca del odontograma conserva la fila, para saber que existió.
 - Lo hecho fuera de un presupuesto crea uno propio, ya aprobado («Atención»).
+- Si la nota o la receta nombran una medicina de sus alergias, o de la misma
+  familia, la pantalla avisa y pide confirmar. Es una ayuda sobre una lista corta
+  (`ui/alergias.ts`): no reemplaza el criterio de quien atiende.
 - Recepción y caja no ven la historia, los antecedentes ni los archivos.
 
 ### Dinero
@@ -46,11 +52,18 @@ cierra la cita y deja la fecha del próximo control.
   adelanto a favor.
 - La última cuota ajusta los centavos.
 - Un presupuesto cerrado debe solo lo realizado, también si tenía cuotas.
+- Los pagos son del paciente, no de un presupuesto. Para mostrar cuánto falta de
+  cada uno, cubren primero lo que ya se debe, desde el más antiguo, y lo que sobra
+  adelanta el resto en el mismo orden.
+- Un presupuesto sin respuesta vence a los días que digan los ajustes. Vencido se
+  puede aprobar; modificarlo o volver a proponerlo le da un plazo nuevo.
 - Solo se modifica un presupuesto por responder. Un aprobado vuelve a ese estado
   si todavía no se hizo nada.
 - El efectivo exige una caja abierta. Cada persona tiene la suya.
 - Un movimiento se anula, no se borra. Con la caja ya cerrada no se puede.
 - No sale más efectivo del que hay, ni se devuelve más de lo que se pagó.
+- Al cerrar se cuenta todo y se dice cuánto se retira. El resto se propone para
+  abrir el siguiente turno.
 - La comisión se calcula sobre lo realizado, no sobre lo cobrado.
 
 ## Especialidades
@@ -71,6 +84,11 @@ quién puede hacerlas.
   resuelve el choque. Elegir uno por nombre se agrega si una clínica lo pide.
 - Los estados de cuenta no se guardan: las vistas `plan` y `cuenta` los calculan
   de las líneas, las cuotas y los pagos, así que nunca se contradicen.
+- La ocupación compara los minutos citados con el horario por los sillones, o por
+  los especialistas activos si no se controlan. Deja fuera los días de la semana sin
+  citas.
+- No hay «cobrado por especialista»: los pagos no se atan a quien atendió.
+- Los dientes son dibujos propios, en `ui/dientes.ts`.
 - Con varias sedes, la sede iría en cita, caja, movimiento y presupuesto. El
   paciente y su historia son de toda la empresa.
 - Los textos dicen «especialista» y no «dentista», porque también atienden

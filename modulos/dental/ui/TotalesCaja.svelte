@@ -11,7 +11,8 @@
   <div><dt>Salió en efectivo</dt><dd>{dinero(caja.salidas, moneda)}</dd></div>
   <div class="fuerte"><dt>{caja.cerrada_en ? 'Debía haber' : 'Debe haber en efectivo'}</dt><dd>{dinero(caja.esperado, moneda)}</dd></div>
   <div><dt>QR, transferencia y tarjeta</dt><dd>{dinero(caja.otros, moneda)}</dd></div>
-  {#if caja.cerrada_en}<div><dt>Contado</dt><dd>{dinero(caja.contado, moneda)}</dd></div><div class={{ mal: falta !== 0 }}><dt>{falta < 0 ? 'Faltó' : falta > 0 ? 'Sobró' : 'Diferencia'}</dt><dd>{dinero(Math.abs(falta), moneda)}</dd></div>{/if}
+  {#if caja.cerrada_en}<div><dt>Contado</dt><dd>{dinero(caja.contado, moneda)}</dd></div><div class={{ mal: falta !== 0 }}><dt>{falta < 0 ? 'Faltó' : falta > 0 ? 'Sobró' : 'Diferencia'}</dt><dd>{dinero(Math.abs(falta), moneda)}</dd></div>
+    <div><dt>Se retiró</dt><dd>{dinero(caja.retiro, moneda)}</dd></div><div><dt>Quedó para el siguiente turno</dt><dd>{dinero(caja.queda, moneda)}</dd></div>{/if}
 </dl>
 
 <style>

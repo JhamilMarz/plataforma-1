@@ -3,6 +3,7 @@
 <script lang="ts">
   import { Campo, Fecha, Seleccion, SeleccionBuscable, Ventana, crearFormulario, largo, notificar, requerido, type ContextoModulo, type Pagina } from '@plataforma/ui'
   import { type Base } from './base.ts'
+  import Turnos from './Turnos.svelte'
   import { deHora, hora } from './comun.ts'
   import type { Cita, Paciente } from './tipos.gen.ts'
   let { m, base, inicial, alGuardar, alCerrar }: { m: ContextoModulo; base: Base; inicial: Partial<Cita>; alGuardar: (c: Cita) => void; alCerrar: () => void } = $props()
@@ -57,6 +58,7 @@
     <Campo etiqueta="Hora" obligatorio type="time" step="300" bind:valor={f.valores.inicio} error={f.errores.inicio} />
     <Seleccion etiqueta="Duración" {opciones} bind:valor={f.valores.minutos} error={f.errores.minutos} />
   </div>
+  <Turnos {m} {base} especialista={f.valores.especialista_id} fecha={f.valores.fecha} minutos={Number(f.valores.minutos)} cita={i.id} proponer={i.inicio === undefined} bind:valor={f.valores.inicio} />
 </Ventana>
 
 <style>

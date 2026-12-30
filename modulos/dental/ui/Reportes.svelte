@@ -1,14 +1,17 @@
 <script lang="ts">
-  import { Aviso, Barras, Cabecera, Cargando, Dona, Indicador, Panel, Ranking, Tabla, Tablero, comoError, escribirFecha, type ContextoModulo } from '@plataforma/ui'
+  import { Aviso, Barras, Cabecera, Cargando, Dona, Indicador, Panel, Pestanas, Ranking, Tabla, Tablero, comoError, escribirFecha, type ContextoModulo } from '@plataforma/ui'
   import { pedirBase, type Base } from './base.ts'
+  import Balance from './Balance.svelte'
+  import Ocupacion from './Ocupacion.svelte'
   import Periodo from './Periodo.svelte'
   import { METODOS, dinero, texto } from './comun.ts'
-  import type { Reporte } from './tipos.gen.ts'
+  import type { Monto, Reporte } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
   let base = $state.raw<Base>()
   let r = $state.raw<Reporte>()
   let error = $state('')
+  let que = $state('resumen')
   let desde = $state('')
   let hasta = $state('')
   let pedido = 0
@@ -25,6 +28,8 @@
 </script>
 
 <Cabecera titulo="Reportes" />
+<Pestanas etiqueta="Qué ver" bind:valor={que} opciones={[{ id: 'resumen', texto: 'Resumen' }, { id: 'balance', texto: 'Balance del año' }]} />
+{#if que === 'balance' && base}<Balance {m} {moneda} hoy={base.hoy} />{:else}
 {#if base}<Periodo hoy={base.hoy} bind:desde bind:hasta />{/if}
 {#if error}<Aviso tipo="error">{error}</Aviso>{/if}
 {#if !r}
@@ -47,6 +52,21 @@
         {/each}
       </Tabla>
     </Panel>
+    {#if r.dias.length > 1}
+      <Panel titulo="Ingresos y gastos por día" ancho={4}>
+        <Barras titulo="Ingresos y gastos por día" categorias={r.dias.map((x) => String(Number(x.fecha.slice(8))))} series={[{ nombre: 'Ingresos', valores: r.dias.map((x) => Number(x.ingresos)) }, { nombre: 'Gastos', valores: r.dias.map((x) => Number(x.gastos)) }]} formato={bs} />
+      </Panel>
+    {/if}
+    <Panel titulo="Ocupación de la agenda" detalle="{r.ocupacion.porcentaje} % del horario, con {r.ocupacion.lugares} {base?.ajustes.sillones ? (r.ocupacion.lugares === 1 ? 'sillón' : 'sillones') : r.ocupacion.lugares === 1 ? 'especialista' : 'especialistas'}">
+      {#if r.ocupacion.horas.length > 0}<Ocupacion o={r.ocupacion} />{:else}<p>Sin citas en este periodo.</p>{/if}
+    </Panel>
+    <Panel titulo="Respuesta a los presupuestos" detalle="Creados en este periodo">
+      {#if r.respuestas.aceptados + r.respuestas.rechazados + r.respuestas.esperan + r.respuestas.vencidos > 0}
+        <Ranking titulo="Respuesta a los presupuestos" filas={[{ nombre: 'Aceptados', valor: r.respuestas.aceptados }, { nombre: 'Esperan respuesta', valor: r.respuestas.esperan }, { nombre: 'Vencidos sin respuesta', valor: r.respuestas.vencidos }, { nombre: 'Rechazados', valor: r.respuestas.rechazados }]} />
+      {:else}<p>Sin presupuestos en este periodo.</p>{/if}
+      {#if r.rechazos.length > 0}<h3>Por qué no aceptaron</h3>{@render motivos(r.rechazos)}{/if}
+      {#if r.cancelaciones.length > 0}<h3>Por qué se cancelaron citas</h3>{@render motivos(r.cancelaciones)}{/if}
+    </Panel>
     <Panel titulo="Ingresos y gastos por mes" detalle="Seis meses, hasta el final del periodo">
       <Barras titulo="Ingresos y gastos por mes" categorias={r.meses.mes.map((x) => escribirFecha(`${x}-01`).split(' ')[1] ?? x)} series={[{ nombre: 'Ingresos', valores: r.meses.ingresos.map(Number) }, { nombre: 'Gastos', valores: r.meses.gastos.map(Number) }]} formato={bs} />
     </Panel>
@@ -61,7 +81,13 @@
     </Panel>
   </Tablero>
 {/if}
+{/if}
+
+{#snippet motivos(lista: Monto[])}<ul>{#each lista as x (x.nombre)}<li>{x.nombre}<b>{x.cantidad}</b></li>{/each}</ul>{/snippet}
 
 <style>
   p { margin: 0; color: var(--texto-suave); }
+  h3 { margin: var(--e4) 0 var(--e1); font-size: 0.875rem; font-weight: 600; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { display: flex; justify-content: space-between; padding: var(--e1) 0; border-top: 1px solid var(--borde); }
 </style>

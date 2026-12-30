@@ -66,6 +66,18 @@ export interface Clinica {
    * Pendientes son las líneas aprobadas que faltan hacer.
    */
   pendientes: Linea[];
+  /**
+   * Marcado es lo que se anotó en el odontograma cada día, fuera de una atención.
+   */
+  marcado: Marcado[];
+}
+/**
+ * Marcado son las piezas que recibieron una marca en una fecha.
+ */
+export interface Marcado {
+  fecha: string;
+  marca: string;
+  piezas: number /* int */[];
 }
 /**
  * DatosAtencion es lo que se registra al terminar de atender. Un solo envío
@@ -77,6 +89,7 @@ export interface DatosAtencion {
   nota: string;
   indicaciones: string;
   hechas: string[]; // líneas de un presupuesto
+  avances: string[]; // líneas que siguen en otra sesión
   adicionales: DatosLinea[]; // hecho hoy sin presupuesto
   control: string; // próximo control, o vacío
 }
@@ -114,6 +127,10 @@ export interface Ajustes {
    * Sillones que se usan a la vez. Con 0 la agenda no los controla.
    */
   sillones: number /* int */;
+  /**
+   * Validez en días de un presupuesto. Con 0 no vence.
+   */
+  validez: number /* int */;
   /**
    * Guardado es false mientras nadie los revisó.
    */
@@ -247,6 +264,10 @@ export interface Linea {
   importe: string;
   hecha_en: string;
   especialista_id: string;
+  /**
+   * Sesiones en que se avanzó sin terminar.
+   */
+  sesiones: number /* int */;
 }
 /**
  * DatosLinea es lo que se ingresa. Pieza es nil si es toda la boca.
@@ -280,6 +301,19 @@ export interface Presupuesto {
   primera_cuota: string;
   cuota: string;
   vencidas: number /* int */; // cuántas ya corresponde pagar
+  /**
+   * Vence es el último día en que vale el precio, o vacío. Vencido es true si ya
+   * pasó y el paciente no respondió.
+   */
+  vence: string;
+  vencido: boolean;
+  motivo_rechazo: string;
+  /**
+   * Pagado es la parte de los pagos del paciente que le toca. Falta es lo que
+   * queda del total. Van vacíos en las listas.
+   */
+  pagado: string;
+  falta: string;
   subtotal: string;
   total: string;
   lineas: number /* int */;
@@ -307,10 +341,12 @@ export interface DatosPresupuesto {
   aprobar: boolean; // el paciente ya aceptó
 }
 /**
- * Estado que se pide para una cita o un presupuesto.
+ * Estado que se pide para una cita o un presupuesto. Motivo dice por qué se
+ * cancela o no se acepta.
  */
 export interface Estado {
   estado: string;
+  motivo: string;
 }
 /**
  * Movimiento es dinero que entra (pago, ingreso) o sale (gasto, devolucion).
@@ -332,6 +368,18 @@ export interface Movimiento {
   anulado_en?: string;
   motivo_anulacion: string;
   creado_en: string;
+  /**
+   * Saldo es lo que el paciente debía después, o vacío si no se sabe.
+   */
+  saldo: string;
+}
+/**
+ * ResumenMovimientos suma los de un filtro, sin los anulados.
+ */
+export interface ResumenMovimientos {
+  ingresos: string;
+  gastos: string;
+  resultado: string;
 }
 /**
  * DatosMovimiento es lo que se ingresa.
@@ -374,6 +422,8 @@ export interface Caja {
   esperado: string;
   contado: string;
   diferencia: string;
+  retiro: string; // lo que se sacó al cerrar
+  queda: string; // lo que quedó para el próximo turno
   nota: string;
 }
 /**
@@ -381,6 +431,10 @@ export interface Caja {
  */
 export interface MiCaja {
   caja?: Caja;
+  /**
+   * Quedo es el efectivo que dejó en su cierre anterior, si no tiene una abierta.
+   */
+  quedo: string;
   movimientos: Movimiento[];
 }
 /**
@@ -394,6 +448,7 @@ export interface DatosApertura {
  */
 export interface DatosCierre {
   contado: string;
+  retiro: string; // no más que lo contado
   nota: string;
 }
 /**
@@ -421,10 +476,67 @@ export interface Reporte {
   presupuestado: string;
   aceptado: string;
   meses: Meses;
+  dias: Dia[]; // solo si el periodo es de hasta 31 días
+  ocupacion: Ocupacion;
+  cancelaciones: Monto[]; // motivos, sin monto
+  rechazos: Monto[];
+  respuestas: Respuestas;
   metodos: Monto[];
   categorias: Monto[];
   tratamientos: Monto[];
   especialistas: PorEspecialista[];
+}
+/**
+ * Dia son los ingresos y gastos de una fecha.
+ */
+export interface Dia {
+  fecha: string;
+  ingresos: string;
+  gastos: string;
+}
+/**
+ * Respuestas a los presupuestos del periodo.
+ */
+export interface Respuestas {
+  aceptados: number /* int */;
+  rechazados: number /* int */;
+  esperan: number /* int */;
+  vencidos: number /* int */;
+}
+/**
+ * Ocupacion es qué parte del horario estuvo citada. Lugares son los sillones o,
+ * si no se controlan, los especialistas activos. No cuenta los días de la semana
+ * sin ninguna cita, porque puede que no se atienda.
+ */
+export interface Ocupacion {
+  porcentaje: number /* int */;
+  lugares: number /* int */;
+  horas: HoraDeLaSemana[];
+}
+/**
+ * HoraDeLaSemana es una hora de un día, del 1 (lunes) al 7. Hora es de 0 a 23.
+ */
+export interface HoraDeLaSemana {
+  dia: number /* int */;
+  hora: number /* int */;
+  porcentaje: number /* int */;
+}
+/**
+ * Balance es el dinero de un año, mes por mes. Inicial es lo que había antes,
+ * según lo registrado.
+ */
+export interface Balance {
+  inicial: string;
+  filas: FilaBalance[];
+}
+/**
+ * FilaBalance es el total de un tipo y una categoría en un mes, del 1 al 12.
+ */
+export interface FilaBalance {
+  mes: number /* int */;
+  tipo: string;
+  categoria: string;
+  monto: string;
 }
 /**
  * Monto es una parte de un total.
@@ -514,6 +626,10 @@ export interface Cita {
   minutos: number /* int */;
   motivo: string;
   estado: string;
+  /**
+   * MotivoCancelacion dice por qué se canceló.
+   */
+  motivo_cancelacion: string;
 }
 /**
  * DatosCita es lo que se ingresa al crear o modificar.
@@ -546,6 +662,25 @@ export interface Inicio {
   nuevos_antes: number /* int */;
   pacientes: number /* int */;
   finanzas?: Meses;
+}
+/**
+ * PorCobrar son los pacientes que deben, del que más debe al que menos.
+ */
+export interface PorCobrar {
+  total: string;
+  pacientes: number /* int */;
+  cobrado_hoy: string;
+  deudores: Deudor[]; // los primeros
+}
+/**
+ * Deudor es un paciente con saldo. UltimoPago es vacío si nunca pagó.
+ */
+export interface Deudor {
+  id: string;
+  nombre: string;
+  telefono: string;
+  saldo: string;
+  ultimo_pago: string;
 }
 /**
  * Contacto es una persona a la que conviene llamar.

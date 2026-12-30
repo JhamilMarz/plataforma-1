@@ -18,7 +18,7 @@ const (
 		AND ($2 <> 'control' OR p.proximo_control <= (now() AT TIME ZONE ` + zona + `)::date + 7)`
 
 	citas = `SELECT c.id::text, c.paciente_id::text, p.nombre AS paciente, p.telefono, c.especialista_id::text, c.fecha::text,
-		c.inicio, c.minutos, c.motivo, c.estado
+		c.inicio, c.minutos, c.motivo, c.estado, c.motivo_cancelacion
 		FROM dental.cita c JOIN dental.paciente p ON p.id = c.paciente_id `
 )
 
@@ -102,7 +102,7 @@ func GuardarCita(tx sdk.Tx, id string, d dominio.DatosCita) (dominio.Cita, error
 			return c, sdk.ErrConflicto("Esta cita ya se atendió y no se puede mover.")
 		}
 		if !dominio.Ocupa(c.Estado) { // moverla la vuelve a reservar
-			if _, err := tx.Ejecutar(`UPDATE dental.cita SET estado = 'programada' WHERE id = $1`, id); err != nil {
+			if _, err := tx.Ejecutar(`UPDATE dental.cita SET estado = 'programada', motivo_cancelacion = '' WHERE id = $1`, id); err != nil {
 				return c, err
 			}
 		}
@@ -171,8 +171,8 @@ func libre(tx sdk.Tx, cita, especialista, fecha string, inicio, minutos int) err
 	return nil
 }
 
-// CambiarCita pasa una cita a otro estado.
-func CambiarCita(tx sdk.Tx, id, estado string) (dominio.Cita, error) {
+// CambiarCita pasa una cita a otro estado. motivo solo se guarda al cancelar.
+func CambiarCita(tx sdk.Tx, id, estado, motivo string) (dominio.Cita, error) {
 	c, err := citaBloqueada(tx, id)
 	if err != nil || c.Estado == estado {
 		return c, err
@@ -197,7 +197,10 @@ func CambiarCita(tx sdk.Tx, id, estado string) (dominio.Cita, error) {
 			return c, err
 		}
 	}
-	c.Estado = estado
-	_, err = tx.Ejecutar(`UPDATE dental.cita SET estado = $2 WHERE id = $1`, id, estado)
+	if estado != "cancelada" {
+		motivo = ""
+	}
+	c.Estado, c.MotivoCancelacion = estado, motivo
+	_, err = tx.Ejecutar(`UPDATE dental.cita SET estado = $2, motivo_cancelacion = $3 WHERE id = $1`, id, estado, motivo)
 	return c, err
 }

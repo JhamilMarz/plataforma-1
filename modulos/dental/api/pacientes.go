@@ -2,6 +2,7 @@ package api
 
 import (
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,12 +51,12 @@ func ids(campos map[string]string) error {
 }
 
 func cambiarCita(c *sdk.Ctx) error {
-	var d dominio.Estado
-	if err := c.Leer(&d); err != nil {
+	d, err := leer[dominio.Estado](c)
+	if err != nil {
 		return err
 	}
 	return guardar(c, "cita", func(tx sdk.Tx, id string) (dominio.Cita, string, error) {
-		x, err := datos.CambiarCita(tx, id, d.Estado)
+		x, err := datos.CambiarCita(tx, id, d.Estado, d.Motivo)
 		return x, x.ID, err
 	})
 }
@@ -152,7 +153,7 @@ func registrarAtencion(c *sdk.Ctx) error {
 	if err := ids(map[string]string{"especialista_id": d.EspecialistaID}); err != nil {
 		return err
 	}
-	for _, h := range d.Hechas {
+	for _, h := range slices.Concat(d.Hechas, d.Avances) {
 		if !sdk.EsID(h) {
 			return sdk.ErrSolicitud("Un tratamiento marcado no es válido.")
 		}
@@ -165,7 +166,7 @@ func registrarAtencion(c *sdk.Ctx) error {
 		if err != nil {
 			return err
 		}
-		if err := tx.Auditar("atencion.registrada", e, map[string]any{"tratamientos": len(d.Hechas) + len(d.Adicionales)}); err != nil {
+		if err := tx.Auditar("atencion.registrada", e, map[string]any{"tratamientos": len(d.Hechas) + len(d.Avances) + len(d.Adicionales)}); err != nil {
 			return err
 		}
 		return c.JSON(201, map[string]string{"id": e})

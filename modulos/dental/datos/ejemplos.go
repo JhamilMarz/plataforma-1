@@ -54,7 +54,7 @@ type ejemplo struct {
 
 func (e *ejemplo) consultorio() error {
 	if err := GuardarAjustes(e.tx, dominio.Ajustes{CodigoPais: "591", Abre: 480, Cierra: 1140,
-		Telefono: "+591 00000000", Direccion: "Av. Ejemplo 123", Especialidades: []string{"general", "ortodoncia", "cirugia"}, Sillones: 3}); err != nil {
+		Telefono: "+591 00000000", Direccion: "Av. Ejemplo 123", Especialidades: []string{"general", "ortodoncia", "cirugia"}, Sillones: 3, Validez: 30}); err != nil {
 		return err
 	}
 	for i, d := range []dominio.DatosEspecialista{
@@ -197,6 +197,29 @@ func (e *ejemplo) clinica() error {
 	if err := e.atrasar(ev, 6); err != nil {
 		return err
 	}
+	// El conducto necesita dos sesiones y ya tuvo la primera.
+	sesion, err := Atender(e.tx, lucia, dominio.DatosAtencion{EspecialistaID: e.especialistas[1], Avances: []string{p.Lineas[2].ID},
+		Nota: "Apertura y limpieza del conducto. Queda con medicación y cierre temporal.", Indicaciones: "Paracetamol 500 mg cada 8 horas si hay dolor."})
+	if err != nil {
+		return err
+	}
+	if err := e.atrasar(sesion, 2); err != nil {
+		return err
+	}
+	// Uno que venció sin respuesta y otro que no se aceptó.
+	for _, x := range []struct{ sql, tratamiento string }{
+		{`UPDATE dental.presupuesto SET fecha = $2::text::date - 50, vence = $2::text::date - 20 WHERE id = $1`, "Blanqueamiento"},
+		{`UPDATE dental.presupuesto SET fecha = $2::text::date - 5, estado = 'rechazado', motivo_rechazo = 'Precio' WHERE id = $1`, "Prótesis removible"},
+	} {
+		id, err := CrearPresupuesto(e.tx, dominio.DatosPresupuesto{PacienteID: e.pacientes[10], EspecialistaID: e.especialistas[0], Descuento: "0", Inicial: "0",
+			Lineas: []dominio.DatosLinea{e.linea(x.tratamiento, 0, "")}})
+		if err != nil {
+			return err
+		}
+		if _, err := e.tx.Ejecutar(x.sql, id, e.hoy); err != nil {
+			return err
+		}
+	}
 	for _, x := range []struct {
 		paciente int
 		aprobar  bool
@@ -260,7 +283,9 @@ func (e *ejemplo) agenda() error {
 			return err
 		}
 	}
-	return nil
+	_, err := e.tx.Ejecutar(`INSERT INTO dental.cita (paciente_id, especialista_id, fecha, inicio, minutos, motivo, estado, motivo_cancelacion, creado_por)
+		VALUES ($1, $2, $3::text::date - 3, 600, 45, 'Limpieza dental', 'cancelada', 'Enfermedad', $4)`, e.pacientes[10], e.especialistas[0], e.hoy, e.tx.UsuarioID())
+	return err
 }
 
 // turno deja una caja cerrada ayer y otra abierta hoy.
@@ -272,13 +297,13 @@ func (e *ejemplo) turno() error {
 	if err := e.dinero("pago", "efectivo", "100", e.pacientes[0], "", "A cuenta", 1); err != nil {
 		return err
 	}
-	if _, err := CerrarCaja(e.tx, dominio.DatosCierre{Contado: "200"}); err != nil {
+	if _, err := CerrarCaja(e.tx, dominio.DatosCierre{Contado: "200", Retiro: "120"}); err != nil {
 		return err
 	}
 	if _, err := e.tx.Ejecutar(`UPDATE dental.caja SET abierta_en = abierta_en - interval '1 day', cerrada_en = cerrada_en - interval '15 hours' WHERE id = $1`, ayer); err != nil {
 		return err
 	}
-	if _, err := AbrirCaja(e.tx, dominio.DatosApertura{Inicial: "200"}, "Recepción"); err != nil {
+	if _, err := AbrirCaja(e.tx, dominio.DatosApertura{Inicial: "80"}, "Recepción"); err != nil {
 		return err
 	}
 	if _, err := Atender(e.tx, e.pacientes[5], dominio.DatosAtencion{EspecialistaID: e.especialistas[0], Nota: "Limpieza completa. Encías sanas.",

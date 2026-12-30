@@ -7,13 +7,15 @@
 <script lang="ts">
   import { ESTADOS, hora } from './comun.ts'
   import type { Cita } from './tipos.gen.ts'
-  let { columnas, citas, columnaDe, colorDe, abre, cierra, alCrear, alElegir, alMover }: {
+  let { columnas, citas, columnaDe, colorDe, abre, cierra, ahora, alCrear, alElegir, alMover }: {
     columnas: Columna[]
     citas: Cita[]
     columnaDe: (c: Cita) => string
     colorDe: (c: Cita) => number
     abre: number
     cierra: number
+    /** Dibuja una línea en la hora actual, en las columnas de hoy. */
+    ahora?: { minuto: number; columnas: string[] }
     alCrear?: (columna: string, inicio: number) => void
     alElegir: (c: Cita) => void
     alMover?: (c: Cita, columna: string, inicio: number) => void
@@ -62,6 +64,7 @@
         onclick={(e) => e.target === e.currentTarget && alCrear?.(k.id, minutoDe(e))}
         ondragover={(e) => arrastrada && e.preventDefault()}
         ondrop={(e) => { e.preventDefault(); if (arrastrada) alMover?.(arrastrada.cita, k.id, minutoDe(e, arrastrada.dy - (PASO * ALTO) / 2)); arrastrada = null }}>
+        {#if ahora && ahora.columnas.includes(k.id) && ahora.minuto >= desde && ahora.minuto < hasta}<hr style:top="{(ahora.minuto - desde) * ALTO}px" />{/if}
         {#each acomodar(k.id) as { c, carril, total } (c.id)}
           <button type="button" class={['cita', c.estado, { corta: c.minutos < 50 }]} draggable={Boolean(alMover) && c.estado !== 'atendida'}
             style:top="{(c.inicio - desde) * ALTO}px" style:height="{Math.max(c.minutos * ALTO - 2, 20)}px" style:left="{(carril / total) * 100}%" style:width="calc({100 / total}% - 3px)"
@@ -89,6 +92,7 @@
   .horas { position: sticky; left: 0; z-index: 1; background: var(--fondo); }
   time { display: block; height: var(--hora); padding: 2px var(--e2) 0 0; color: var(--texto-suave); font-size: 0.75rem; text-align: right; font-variant-numeric: tabular-nums; }
   .columna { position: relative; height: var(--alto); border-left: 1px solid var(--borde); background: repeating-linear-gradient(to bottom, var(--borde) 0 1px, transparent 1px var(--hora)); }
+  hr { position: absolute; left: 0; right: 0; margin: 0; border: 0; border-top: 2px solid var(--peligro); pointer-events: none; }
   .libre { cursor: pointer; }
   .cita { position: absolute; display: grid; align-content: start; overflow: hidden; margin-left: 1px; padding: 2px var(--e2); border: 1px solid var(--borde); border-left: 4px solid var(--color); border-radius: 4px; background: color-mix(in oklab, var(--color) 14%, var(--superficie)); color: var(--texto); font-size: 0.8125rem; line-height: 1.3; text-align: left; cursor: pointer; }
   .cita:hover { border-color: var(--color); z-index: 1; }

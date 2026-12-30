@@ -59,12 +59,12 @@ func modificarPresupuesto(c *sdk.Ctx) error {
 }
 
 func cambiarPresupuesto(c *sdk.Ctx) error {
-	var d dominio.Estado
-	if err := c.Leer(&d); err != nil {
+	d, err := leer[dominio.Estado](c)
+	if err != nil {
 		return err
 	}
 	return guardar(c, "presupuesto", func(tx sdk.Tx, id string) (r dominio.PresupuestoCompleto, _ string, err error) {
-		if err = datos.CambiarPresupuesto(tx, id, d.Estado); err != nil {
+		if err = datos.CambiarPresupuesto(tx, id, d.Estado, d.Motivo); err != nil {
 			return r, id, err
 		}
 		r, err = datos.Presupuesto(tx, id)
@@ -140,34 +140,47 @@ func registrarGasto(c *sdk.Ctx) error {
 	})
 }
 
-// filtroMovimientos lee ?q=, ?tipo=, ?desde= y ?hasta=. Todo puede faltar.
-func filtroMovimientos(c *sdk.Ctx) (q, tipo, desde, hasta string, err error) {
-	q, tipo, desde, hasta = strings.TrimSpace(c.Consulta("q")), c.Consulta("tipo"), c.Consulta("desde"), c.Consulta("hasta")
-	for _, f := range []string{desde, hasta} {
-		if f != "" && !dominio.EsFecha(f) {
+// filtroMovimientos lee ?q=, ?tipo=, ?desde=, ?hasta= y ?categoria=. Todo puede
+// faltar.
+func filtroMovimientos(c *sdk.Ctx) (f [5]string, err error) {
+	f = [5]string{strings.TrimSpace(c.Consulta("q")), c.Consulta("tipo"), c.Consulta("desde"), c.Consulta("hasta"), c.Consulta("categoria")}
+	for _, fecha := range f[2:4] {
+		if fecha != "" && !dominio.EsFecha(fecha) {
 			err = sdk.ErrSolicitud("La fecha no es válida.")
 		}
 	}
-	return q, tipo, desde, hasta, err
+	return f, err
 }
 
 func listarMovimientos(c *sdk.Ctx) error {
-	q, tipo, desde, hasta, err := filtroMovimientos(c)
+	f, err := filtroMovimientos(c)
 	if err != nil {
 		return err
 	}
 	return listar(c, func(tx sdk.Tx, cur sdk.Cursor) ([]dominio.Movimiento, error) {
-		return datos.ListarMovimientos(tx, cur, q, tipo, desde, hasta)
+		return datos.ListarMovimientos(tx, cur, f[0], f[1], f[2], f[3], f[4])
 	}, func(m dominio.Movimiento) string { return m.ID })
 }
 
 func contarMovimientos(c *sdk.Ctx) error {
-	q, tipo, desde, hasta, err := filtroMovimientos(c)
+	f, err := filtroMovimientos(c)
 	if err != nil {
 		return err
 	}
-	return contar(c, func(tx sdk.Tx) (int, error) { return datos.ContarMovimientos(tx, q, tipo, desde, hasta) })
+	return contar(c, func(tx sdk.Tx) (int, error) { return datos.ContarMovimientos(tx, f[0], f[1], f[2], f[3], f[4]) })
 }
+
+func resumirMovimientos(c *sdk.Ctx) error {
+	f, err := filtroMovimientos(c)
+	if err != nil {
+		return err
+	}
+	return responder(c, func(tx sdk.Tx) (dominio.ResumenMovimientos, error) {
+		return datos.ResumenMovimientos(tx, f[0], f[1], f[2], f[3], f[4])
+	})
+}
+
+func porCobrar(c *sdk.Ctx) error { return responder(c, datos.PorCobrar) }
 
 // obtenerMovimiento es el recibo de un paciente. Lo demás, como los gastos,
 // solo lo ve quien puede ver las finanzas.

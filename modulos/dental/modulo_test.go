@@ -186,7 +186,9 @@ func TestAgendaSinChoques(t *testing.T) {
 	c.Pedir("PUT", "/citas/"+b.ID, d).Exigir(422)
 
 	// Una cancelada libera su hora, y no vuelve si ya se ocupó.
-	c.Pedir("PUT", "/citas/"+a.ID+"/estado", dominio.Estado{Estado: "cancelada"}).Exigir(200)
+	c.Pedir("PUT", "/citas/"+a.ID+"/estado", dominio.Estado{Estado: "cancelada"}).Exigir(422) // sin motivo
+	x := conformidad.JSON[dominio.Cita](c.Pedir("PUT", "/citas/"+a.ID+"/estado", dominio.Estado{Estado: "cancelada", Motivo: "Está de viaje"}).Exigir(200))
+	igual(t, "motivo", x.MotivoCancelacion, "Está de viaje")
 	c.Pedir("PUT", "/citas/"+b.ID, d).Exigir(200)
 	c.Pedir("PUT", "/citas/"+a.ID+"/estado", dominio.Estado{Estado: "programada"}).Exigir(409)
 	c.Pedir("PUT", "/citas/"+b.ID+"/estado", dominio.Estado{Estado: "inventado"}).Exigir(409)
@@ -444,4 +446,135 @@ func TestOtraEmpresaNoSeMezcla(t *testing.T) {
 	b.Pedir("PUT", "/pacientes/"+c.ana+"/antecedentes", dominio.Antecedentes{}).Exigir(404)
 	b.Pedir("POST", "/caja", dominio.DatosApertura{Inicial: "0"}).Exigir(204)
 	b.Pedir("POST", "/movimientos", dominio.DatosMovimiento{Tipo: "pago", Metodo: "qr", Monto: "1", PacienteID: c.ana}).Exigir(422)
+}
+
+// Un conducto en dos sesiones: la primera avanza sin cobrarse, la segunda lo termina.
+func TestTratamientoEnVariasSesiones(t *testing.T) {
+	c := preparar(t)
+	c.Pedir("POST", "/pacientes/"+c.ana+"/hallazgos", dominio.DatosHallazgo{Pieza: 36, Marca: "conducto"}).Exigir(201)
+	p := crear[dominio.PresupuestoCompleto](c, "/presupuestos", dominio.DatosPresupuesto{PacienteID: c.ana, EspecialistaID: c.doctora, Aprobar: true,
+		Lineas: []dominio.DatosLinea{{TratamientoID: c.conducto, Pieza: pieza(36), Precio: "500"}}})
+	linea := p.Lineas[0].ID
+	ruta := "/pacientes/" + c.ana + "/atenciones"
+	c.Pedir("POST", ruta, dominio.DatosAtencion{EspecialistaID: c.doctora, Hechas: []string{linea}, Avances: []string{linea}}).Exigir(422)
+	id := crear[map[string]string](c, ruta, dominio.DatosAtencion{EspecialistaID: c.doctora, Avances: []string{linea}})["id"]
+	h := c.clinica(c.ana)
+	igual(t, "historia", h.Evoluciones[0].Hecho, "[Tratamiento de conducto, pieza 36: sesión 1, sigue en otra]")
+	igual(t, "sesiones", h.Pendientes[0].Sesiones, 1)
+	igual(t, "sigue marcado", c.marcas(c.ana), "36:conducto")
+	igual(t, "todavía no debe", c.cuenta(c.ana).Saldo, "0.00")
+	igual(t, "lo marcado queda en la historia", fmt.Sprint(h.Marcado), fmt.Sprintf("[{%s conducto [36]}]", c.hoy))
+	c.Pedir("PUT", "/evoluciones/"+id+"/anular", dominio.Motivo{Motivo: "Error"}).Exigir(204)
+	igual(t, "anulada no cuenta", c.clinica(c.ana).Pendientes[0].Sesiones, 0)
+	c.Pedir("POST", ruta, dominio.DatosAtencion{EspecialistaID: c.doctora, Hechas: []string{linea}}).Exigir(201)
+	igual(t, "terminado", c.marcas(c.ana), "36:endodoncia")
+	c.Pedir("POST", ruta, dominio.DatosAtencion{EspecialistaID: c.doctora, Avances: []string{linea}}).Exigir(409)
+	// La línea de otro paciente no se toca.
+	c.Pedir("POST", "/pacientes/"+c.paciente("Otro")+"/atenciones", dominio.DatosAtencion{EspecialistaID: c.doctora, Avances: []string{linea}}).Exigir(409)
+}
+
+func TestPresupuestoQueVence(t *testing.T) {
+	c := preparar(t)
+	d := dominio.DatosPresupuesto{PacienteID: c.ana, EspecialistaID: c.doctora, Lineas: []dominio.DatosLinea{{TratamientoID: c.limpieza, Precio: "100"}}}
+	p := crear[dominio.PresupuestoCompleto](c, "/presupuestos", d).Presupuesto
+	igual(t, "vale 30 días", p.Vencido, false)
+	if err := c.e.EnTx(conformidad.EmpresaA, func(tx sdk.Tx) error {
+		_, err := tx.Ejecutar(`UPDATE dental.presupuesto SET vence = $1::text::date - 1`, c.hoy)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c.ajustar(func(a *dominio.Ajustes) { a.Validez = 0 })
+	otro := crear[dominio.PresupuestoCompleto](c, "/presupuestos", d).Presupuesto
+	igual(t, "sin plazo", []any{otro.Vence, otro.Vencido}, []any{"", false})
+	for estado, n := range map[string]int{"vencido": 1, "borrador": 1, "": 2, "rechazado": 0} {
+		igual(t, "lista "+estado, len(conformidad.JSON[sdk.Pagina[dominio.Presupuesto]](c.Pedir("GET", "/presupuestos?estado="+estado, nil).Exigir(200)).Items), n)
+		igual(t, "total "+estado, conformidad.JSON[map[string]int](c.Pedir("GET", "/presupuestos/total?estado="+estado, nil).Exigir(200))["total"], n)
+	}
+	c.ajustar(func(a *dominio.Ajustes) { a.Validez = 15 })
+	estado := func(e, motivo string) dominio.Presupuesto {
+		t.Helper()
+		return conformidad.JSON[dominio.PresupuestoCompleto](c.Pedir("PUT", "/presupuestos/"+p.ID+"/estado", dominio.Estado{Estado: e, Motivo: motivo}).Exigir(200)).Presupuesto
+	}
+	igual(t, "motivo", estado("rechazado", "Precio").MotivoRechazo, "Precio")
+	r := conformidad.JSON[dominio.Reporte](c.Pedir("GET", "/reportes?desde="+c.hoy+"&hasta="+c.hoy, nil).Exigir(200))
+	igual(t, "respuestas", []any{r.Respuestas, r.Rechazos}, "[{0 1 1 0} [{Precio 1 }]]")
+	x := estado("borrador", "")
+	igual(t, "vuelve a valer", []any{x.Vencido, x.Vence > c.hoy, x.MotivoRechazo}, []any{false, true, ""})
+}
+
+// Los pagos cubren primero lo que ya se debe, del más antiguo al más nuevo.
+func TestSaldoDeCadaPresupuesto(t *testing.T) {
+	c := preparar(t)
+	d := dominio.DatosPresupuesto{PacienteID: c.ana, EspecialistaID: c.doctora, Aprobar: true, Cuotas: 3, Inicial: "100", PrimeraCuota: "2200-01-31",
+		Lineas: []dominio.DatosLinea{{TratamientoID: c.limpieza, Precio: "1000"}}}
+	crear[dominio.PresupuestoCompleto](c, "/presupuestos", d)
+	d.Cuotas = 0
+	d.Lineas[0].Precio = "80"
+	crear[dominio.PresupuestoCompleto](c, "/presupuestos", d) // aprobado y sin hacer
+	c.Pedir("POST", "/pacientes/"+c.ana+"/atenciones", dominio.DatosAtencion{EspecialistaID: c.doctora, Adicionales: []dominio.DatosLinea{{TratamientoID: c.limpieza, Precio: "50"}}}).Exigir(201)
+	reparto := func(want string) {
+		t.Helper()
+		var r []string
+		for _, p := range c.cuenta(c.ana).Presupuestos { // el más nuevo primero
+			r = append(r, p.Pagado+"/"+p.Falta)
+		}
+		igual(t, "reparto", strings.Join(r, " "), want)
+	}
+	reparto("0.00/50.00 0.00/80.00 0.00/1000.00")
+	c.pagar("pago", "qr", "120", 201)
+	reparto("20.00/30.00 0.00/80.00 100.00/900.00")
+	c.pagar("pago", "qr", "40", 201)
+	reparto("50.00/0.00 0.00/80.00 110.00/890.00")
+	x := conformidad.JSON[dominio.Movimiento](c.pagar("pago", "qr", "950", 201))
+	igual(t, "saldo en el recibo", x.Saldo, "-960.00")
+	reparto("50.00/0.00 60.00/20.00 1000.00/0.00")
+}
+
+func TestPorCobrar(t *testing.T) {
+	c := preparar(t)
+	for i, x := range []string{"Debe poco", "Debe más"} {
+		c.Pedir("POST", "/pacientes/"+c.paciente(x)+"/atenciones", dominio.DatosAtencion{EspecialistaID: c.doctora, Adicionales: []dominio.DatosLinea{{TratamientoID: c.limpieza, Precio: fmt.Sprint(100 * (i + 1))}}}).Exigir(201)
+	}
+	c.pagar("pago", "qr", "30", 201) // un adelanto no resta de lo que deben otros
+	r := conformidad.JSON[dominio.PorCobrar](c.Pedir("GET", "/por-cobrar", nil).Exigir(200))
+	igual(t, "por cobrar", []any{r.Total, r.Pacientes, r.CobradoHoy, r.Deudores[0].Nombre, r.Deudores[0].UltimoPago}, []any{"300.00", 2, "30.00", "Debe más", ""})
+}
+
+func TestCerrarDejandoCambio(t *testing.T) {
+	c := preparar(t)
+	c.Pedir("POST", "/caja", dominio.DatosApertura{Inicial: "300"}).Exigir(204)
+	c.Pedir("PUT", "/caja/cerrar", dominio.DatosCierre{Contado: "300", Retiro: "300.01"}).Exigir(422)
+	x := conformidad.JSON[dominio.Caja](c.Pedir("PUT", "/caja/cerrar", dominio.DatosCierre{Contado: "300", Retiro: "220"}).Exigir(200))
+	igual(t, "queda", []string{x.Diferencia, x.Queda}, []string{"0.00", "80.00"})
+	igual(t, "propone empezar con eso", conformidad.JSON[dominio.MiCaja](c.Pedir("GET", "/caja", nil).Exigir(200)).Quedo, "80.00")
+}
+
+func TestReportesDeAgendaYBalance(t *testing.T) {
+	c := preparar(t)
+	c.ajustar(func(a *dominio.Ajustes) { a.Sillones, a.Abre, a.Cierra = 2, 480, 720 })
+	citar := func(fecha string, inicio, minutos int) string {
+		return crear[dominio.Cita](c, "/citas", dominio.DatosCita{PacienteID: c.ana, EspecialistaID: c.doctora, Fecha: fecha, Inicio: inicio, Minutos: minutos}).ID
+	}
+	citar("2030-01-07", 450, 60) // lunes: media hora antes de abrir y media dentro
+	citar("2030-01-07", 570, 60) // de 9:30 a 10:30
+	cancelada := citar("2030-01-08", 600, 60)
+	c.Pedir("PUT", "/citas/"+cancelada+"/estado", dominio.Estado{Estado: "cancelada", Motivo: "Enfermedad"}).Exigir(200)
+	r := conformidad.JSON[dominio.Reporte](c.Pedir("GET", "/reportes?desde=2030-01-07&hasta=2030-01-13", nil).Exigir(200))
+	igual(t, "ocupación", r.Ocupacion, "{19 2 [{1 8 25} {1 9 25} {1 10 25} {1 11 0}]}")
+	igual(t, "cancelaciones", r.Cancelaciones, "[{Enfermedad 1 }]")
+	igual(t, "días", len(r.Dias), 7)
+	igual(t, "días de un año", len(conformidad.JSON[dominio.Reporte](c.Pedir("GET", "/reportes?desde=2030-01-01&hasta=2030-12-31", nil).Exigir(200)).Dias), 0)
+
+	c.pagar("pago", "qr", "100", 201)
+	c.Pedir("POST", "/gastos", dominio.DatosMovimiento{Tipo: "gasto", Metodo: "qr", Monto: "30", Categoria: "Insumos", Concepto: "Guantes"}).Exigir(201)
+	anio, mes := c.hoy[:4], strings.TrimLeft(c.hoy[5:7], "0")
+	b := conformidad.JSON[dominio.Balance](c.Pedir("GET", "/reportes/balance?anio="+anio, nil).Exigir(200))
+	igual(t, "balance", b, fmt.Sprintf("{0.00 [{%s gasto Insumos 30.00} {%s pago  100.00}]}", mes, mes))
+	igual(t, "año siguiente", conformidad.JSON[dominio.Balance](c.Pedir("GET", "/reportes/balance?anio=2199", nil).Exigir(200)).Inicial, "70.00")
+	c.Pedir("GET", "/reportes/balance", nil).Exigir(400)
+	s := conformidad.JSON[dominio.ResumenMovimientos](c.Pedir("GET", "/movimientos/resumen", nil).Exigir(200))
+	igual(t, "resumen", s, "{100.00 30.00 70.00}")
+	s = conformidad.JSON[dominio.ResumenMovimientos](c.Pedir("GET", "/movimientos/resumen?categoria=Insumos", nil).Exigir(200))
+	igual(t, "resumen de una categoría", s, "{0.00 30.00 -30.00}")
 }

@@ -7,7 +7,7 @@ import (
 )
 
 const (
-	colAjustes      = `codigo_pais, abre, cierra, telefono, direccion, especialidades, sillones, guardado`
+	colAjustes      = `codigo_pais, abre, cierra, telefono, direccion, especialidades, sillones, validez, guardado`
 	colEspecialista = `id::text, nombre, especialidad, matricula, color, comision::text, activo`
 	colTratamiento  = `id::text, nombre, categoria, precio::text, minutos, por_pieza, atiende, deja, activo`
 	// zona de la empresa, para saber qué día es allí. La deja FijarZona.
@@ -50,16 +50,16 @@ func ajustes(tx sdk.Tx) (dominio.Ajustes, error) {
 	if err != nil || len(as) > 0 {
 		return append(as, dominio.Ajustes{})[0], err
 	}
-	return dominio.Ajustes{Abre: 480, Cierra: 1200, Especialidades: []string{"general"}}, nil
+	return dominio.Ajustes{Abre: 480, Cierra: 1200, Especialidades: []string{"general"}, Validez: 30}, nil
 }
 
 // GuardarAjustes reemplaza los del consultorio.
 func GuardarAjustes(tx sdk.Tx, d dominio.Ajustes) error {
 	_, err := tx.Ejecutar(`
-		INSERT INTO dental.ajustes (codigo_pais, abre, cierra, telefono, direccion, especialidades, sillones, guardado)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, true)
-		ON CONFLICT (tenant_id) DO UPDATE SET codigo_pais = $1, abre = $2, cierra = $3, telefono = $4, direccion = $5, especialidades = $6, sillones = $7, guardado = true`,
-		d.CodigoPais, d.Abre, d.Cierra, d.Telefono, d.Direccion, d.Especialidades, d.Sillones)
+		INSERT INTO dental.ajustes (codigo_pais, abre, cierra, telefono, direccion, especialidades, sillones, validez, guardado)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
+		ON CONFLICT (tenant_id) DO UPDATE SET codigo_pais = $1, abre = $2, cierra = $3, telefono = $4, direccion = $5, especialidades = $6, sillones = $7, validez = $8, guardado = true`,
+		d.CodigoPais, d.Abre, d.Cierra, d.Telefono, d.Direccion, d.Especialidades, d.Sillones, d.Validez)
 	return err
 }
 

@@ -122,5 +122,77 @@ func Reporte(tx sdk.Tx, desde, hasta string) (r dominio.Reporte, err error) {
 		CROSS JOIN LATERAL (SELECT count(*)::int AS realizados, coalesce(sum(importe), 0)::numeric(12,2) AS produccion
 		  FROM dental.linea WHERE especialista_id = p.id AND hecha_en BETWEEN $1::text::date AND $2::text::date) l
 		WHERE p.activo OR l.realizados > 0 OR c.citas > 0 ORDER BY l.produccion DESC, p.id`, desde, hasta)
+	if err != nil {
+		return r, err
+	}
+	if r.Dias, err = sdk.Filas[dominio.Dia](tx, `SELECT d::date::text AS fecha, m.ingresos::text, m.gastos::text
+		FROM generate_series($1::text::date::timestamp, $2::text::date::timestamp, '1 day') d
+		CROSS JOIN LATERAL (SELECT `+ingresos+` AS ingresos, `+gastos+` AS gastos FROM dental.movimiento WHERE anulado_en IS NULL AND fecha = d::date) m
+		WHERE $2::text::date - $1::text::date < 31 ORDER BY 1`, desde, hasta); err != nil {
+		return r, err
+	}
+	if r.Cancelaciones, err = sdk.Filas[dominio.Monto](tx, `SELECT motivo_cancelacion AS nombre, count(*)::int AS cantidad, '' AS monto FROM dental.cita
+		WHERE estado = 'cancelada' AND motivo_cancelacion <> '' AND fecha BETWEEN $1::text::date AND $2::text::date GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 8`, desde, hasta); err != nil {
+		return r, err
+	}
+	if r.Rechazos, err = sdk.Filas[dominio.Monto](tx, `SELECT motivo_rechazo AS nombre, count(*)::int AS cantidad, '' AS monto FROM dental.presupuesto
+		WHERE NOT directo AND estado = 'rechazado' AND motivo_rechazo <> '' AND fecha BETWEEN $1::text::date AND $2::text::date GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 8`, desde, hasta); err != nil {
+		return r, err
+	}
+	if r.Respuestas, err = sdk.Fila[dominio.Respuestas](tx, `SELECT count(*) FILTER (WHERE estado IN ('aprobado', 'cerrado'))::int AS aceptados, count(*) FILTER (WHERE estado = 'rechazado')::int AS rechazados,
+		count(*) FILTER (WHERE estado = 'borrador' AND NOT `+vencido+`)::int AS esperan, count(*) FILTER (WHERE `+vencido+`)::int AS vencidos
+		FROM dental.presupuesto b WHERE NOT directo AND fecha BETWEEN $1::text::date AND $2::text::date`, desde, hasta); err != nil {
+		return r, err
+	}
+	r.Ocupacion, err = ocupacion(tx, desde, hasta)
 	return r, err
+}
+
+// ocupacion reparte los minutos de cada cita entre las horas que toca.
+func ocupacion(tx sdk.Tx, desde, hasta string) (o dominio.Ocupacion, err error) {
+	a, err := ajustes(tx)
+	if err != nil {
+		return o, err
+	}
+	if o.Lugares = a.Sillones; o.Lugares == 0 {
+		if o.Lugares, err = sdk.Valor[int](tx, `SELECT count(*)::int FROM dental.especialista WHERE activo`); err != nil {
+			return o, err
+		}
+	}
+	fs, err := sdk.Filas[struct{ Dia, Hora, Usados, Caben int }](tx, `
+		WITH c AS (SELECT extract(isodow FROM fecha)::int AS dia, inicio, inicio + minutos AS fin FROM dental.cita
+		    WHERE fecha BETWEEN $1::text::date AND $2::text::date AND estado NOT IN ('cancelada', 'no_asistio')),
+		  d AS (SELECT extract(isodow FROM x)::int AS dia, count(*)::int AS veces FROM generate_series($1::text::date::timestamp, $2::text::date::timestamp, '1 day') x GROUP BY 1)
+		SELECT d.dia, h / 60 AS hora, coalesce((SELECT sum(least(fin, h + 60, $4::int) - greatest(inicio, h, $3::int)) FROM c WHERE c.dia = d.dia AND inicio < least(h + 60, $4::int) AND fin > greatest(h, $3::int)), 0)::int AS usados,
+		  (d.veces * (least(h + 60, $4::int) - greatest(h, $3::int)) * $5::int)::int AS caben
+		FROM d CROSS JOIN generate_series($3::int / 60 * 60, $4::int - 1, 60) h
+		WHERE EXISTS (SELECT 1 FROM c WHERE c.dia = d.dia) ORDER BY 1, 2`, desde, hasta, a.Abre, a.Cierra, o.Lugares)
+	if err != nil {
+		return o, err
+	}
+	o.Horas = make([]dominio.HoraDeLaSemana, 0, len(fs))
+	usados, caben := 0, 0
+	for _, f := range fs {
+		usados, caben = usados+f.Usados, caben+f.Caben
+		o.Horas = append(o.Horas, dominio.HoraDeLaSemana{Dia: f.Dia, Hora: f.Hora, Porcentaje: porcentaje(f.Usados, f.Caben)})
+	}
+	o.Porcentaje = porcentaje(usados, caben)
+	return o, nil
+}
+
+func porcentaje(parte, total int) int {
+	if total == 0 {
+		return 0
+	}
+	return (parte*100 + total/2) / total
+}
+
+// Balance de un año, sin los movimientos anulados.
+func Balance(tx sdk.Tx, anio int) (b dominio.Balance, err error) {
+	if b.Inicial, err = sdk.Valor[string](tx, `SELECT (`+ingresos+` - `+gastos+`)::text FROM dental.movimiento WHERE anulado_en IS NULL AND fecha < make_date($1, 1, 1)`, anio); err != nil {
+		return b, err
+	}
+	b.Filas, err = sdk.Filas[dominio.FilaBalance](tx, `SELECT extract(month FROM fecha)::int AS mes, tipo, categoria, sum(monto)::text AS monto
+		FROM dental.movimiento WHERE anulado_en IS NULL AND fecha >= make_date($1, 1, 1) AND fecha < make_date($1 + 1, 1, 1) GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, anio)
+	return b, err
 }

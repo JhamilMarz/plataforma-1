@@ -9,14 +9,14 @@ import (
 
 const (
 	movimientos = `SELECT m.id::text, m.numero, m.tipo, m.metodo, m.monto::text, m.fecha::text, coalesce(m.paciente_id::text, '') AS paciente_id,
-		coalesce(p.nombre, '') AS paciente, coalesce(m.caja_id::text, '') AS caja_id, m.categoria, m.concepto, m.autor, m.anulado_en, m.motivo_anulacion, m.creado_en
+		coalesce(p.nombre, '') AS paciente, coalesce(m.caja_id::text, '') AS caja_id, m.categoria, m.concepto, m.autor, m.anulado_en, m.motivo_anulacion, m.creado_en, coalesce(m.saldo::text, '') AS saldo
 		FROM dental.movimiento m LEFT JOIN dental.paciente p ON p.id = m.paciente_id `
 	filtraMovimientos = `($1 = '' OR strpos(lower(coalesce(p.nombre, '')), lower($1)) > 0 OR strpos(lower(m.concepto), lower($1)) > 0 OR m.numero::text = $1)
-		AND ($2 = '' OR m.tipo = $2) AND ($3::text = '' OR m.fecha >= nullif($3::text, '')::date) AND ($4::text = '' OR m.fecha <= nullif($4::text, '')::date)`
+		AND ($2 = '' OR m.tipo = $2) AND ($3::text = '' OR m.fecha >= nullif($3::text, '')::date) AND ($4::text = '' OR m.fecha <= nullif($4::text, '')::date) AND ($5 = '' OR m.categoria = $5)`
 
 	cajas = `SELECT c.id::text, c.responsable, c.inicial::text, c.abierta_en, c.cerrada_en, m.entradas::text, m.salidas::text, m.otros::text,
 		coalesce(c.esperado, c.inicial + m.entradas - m.salidas)::text AS esperado, coalesce(c.contado::text, '') AS contado,
-		coalesce((c.contado - c.esperado)::text, '') AS diferencia, c.nota
+		coalesce((c.contado - c.esperado)::text, '') AS diferencia, c.nota, c.retiro::text, coalesce((c.contado - c.retiro)::text, '') AS queda
 		FROM dental.caja c CROSS JOIN LATERAL (
 		  SELECT coalesce(sum(monto) FILTER (WHERE metodo = 'efectivo' AND entra), 0)::numeric(12,2) AS entradas,
 		    coalesce(sum(monto) FILTER (WHERE metodo = 'efectivo' AND NOT entra), 0)::numeric(12,2) AS salidas,
@@ -28,7 +28,14 @@ const (
 func MiCaja(tx sdk.Tx) (r dominio.MiCaja, err error) {
 	r.Movimientos = []dominio.Movimiento{}
 	cs, err := sdk.Filas[dominio.Caja](tx, cajas+`WHERE c.usuario_id = $1 AND c.cerrada_en IS NULL`, tx.UsuarioID())
-	if err != nil || len(cs) == 0 {
+	if err != nil {
+		return r, err
+	}
+	if len(cs) == 0 {
+		antes, err := sdk.Filas[struct{ Queda string }](tx, `SELECT (contado - retiro)::text AS queda FROM dental.caja WHERE usuario_id = $1 ORDER BY id DESC LIMIT 1`, tx.UsuarioID())
+		if len(antes) > 0 {
+			r.Quedo = antes[0].Queda
+		}
 		return r, err
 	}
 	r.Caja = &cs[0]
@@ -85,12 +92,19 @@ func CerrarCaja(tx sdk.Tx, d dominio.DatosCierre) (r dominio.Caja, err error) {
 	if id == "" {
 		return r, sdk.ErrConflicto("No tienes una caja abierta.")
 	}
+	menos, err := sdk.Valor[bool](tx, `SELECT $1::text::numeric > $2::text::numeric`, d.Retiro, d.Contado)
+	if err != nil {
+		return r, err
+	}
+	if menos {
+		return r, sdk.ErrDatos(map[string]string{"retiro": "No puedes sacar más de lo que contaste."})
+	}
 	esperado, err := efectivo(tx, id)
 	if err != nil {
 		return r, err
 	}
-	if _, err = tx.Ejecutar(`UPDATE dental.caja SET cerrada_en = now(), esperado = $2::text::numeric, contado = $3::text::numeric, nota = $4 WHERE id = $1`,
-		id, esperado, d.Contado, d.Nota); err != nil {
+	if _, err = tx.Ejecutar(`UPDATE dental.caja SET cerrada_en = now(), esperado = $2::text::numeric, contado = $3::text::numeric, nota = $4, retiro = $5::text::numeric WHERE id = $1`,
+		id, esperado, d.Contado, d.Nota, d.Retiro); err != nil {
 		return r, err
 	}
 	return sdk.Fila[dominio.Caja](tx, cajas+`WHERE c.id = $1`, id)
@@ -150,6 +164,11 @@ func Registrar(tx sdk.Tx, d dominio.DatosMovimiento, autor string, sinCaja bool)
 			return r, err
 		}
 	}
+	if d.PacienteID != "" {
+		if _, err := tx.Ejecutar(`UPDATE dental.movimiento SET saldo = (SELECT exigible - pagado FROM dental.cuenta WHERE paciente_id = $2) WHERE id = $1`, id, d.PacienteID); err != nil {
+			return r, err
+		}
+	}
 	return Movimiento(tx, id)
 }
 
@@ -167,14 +186,34 @@ func Movimiento(tx sdk.Tx, id string) (dominio.Movimiento, error) {
 }
 
 // ListarMovimientos devuelve los más nuevos primero.
-func ListarMovimientos(tx sdk.Tx, cur sdk.Cursor, busca, tipo, desde, hasta string) ([]dominio.Movimiento, error) {
-	return sdk.Filas[dominio.Movimiento](tx, movimientos+`WHERE `+filtraMovimientos+` AND ($5::uuid IS NULL OR m.id < $5::uuid) ORDER BY m.id DESC LIMIT $6`,
-		busca, tipo, desde, hasta, cur.Despues, cur.Limite+1)
+func ListarMovimientos(tx sdk.Tx, cur sdk.Cursor, busca, tipo, desde, hasta, categoria string) ([]dominio.Movimiento, error) {
+	return sdk.Filas[dominio.Movimiento](tx, movimientos+`WHERE `+filtraMovimientos+` AND ($6::uuid IS NULL OR m.id < $6::uuid) ORDER BY m.id DESC LIMIT $7`,
+		busca, tipo, desde, hasta, categoria, cur.Despues, cur.Limite+1)
 }
 
 // ContarMovimientos dice cuántos hay con ese filtro.
-func ContarMovimientos(tx sdk.Tx, busca, tipo, desde, hasta string) (int, error) {
-	return sdk.Valor[int](tx, `SELECT count(*) FROM dental.movimiento m LEFT JOIN dental.paciente p ON p.id = m.paciente_id WHERE `+filtraMovimientos, busca, tipo, desde, hasta)
+func ContarMovimientos(tx sdk.Tx, busca, tipo, desde, hasta, categoria string) (int, error) {
+	return sdk.Valor[int](tx, `SELECT count(*) FROM dental.movimiento m LEFT JOIN dental.paciente p ON p.id = m.paciente_id WHERE `+filtraMovimientos, busca, tipo, desde, hasta, categoria)
+}
+
+// ResumenMovimientos suma los de ese filtro.
+func ResumenMovimientos(tx sdk.Tx, busca, tipo, desde, hasta, categoria string) (dominio.ResumenMovimientos, error) {
+	return sdk.Fila[dominio.ResumenMovimientos](tx, `SELECT ingresos::text, gastos::text, (ingresos - gastos)::text AS resultado
+		FROM (SELECT `+ingresos+` AS ingresos, `+gastos+` AS gastos FROM dental.movimiento m LEFT JOIN dental.paciente p ON p.id = m.paciente_id
+		  WHERE m.anulado_en IS NULL AND `+filtraMovimientos+`) x`, busca, tipo, desde, hasta, categoria)
+}
+
+// PorCobrar junta a los pacientes que deben.
+func PorCobrar(tx sdk.Tx) (r dominio.PorCobrar, err error) {
+	if r, err = sdk.Fila[dominio.PorCobrar](tx, `SELECT coalesce(sum(exigible - pagado), 0)::numeric(12,2)::text AS total, count(*)::int AS pacientes,
+		(SELECT (`+ingresos+`)::text FROM dental.movimiento WHERE paciente_id IS NOT NULL AND anulado_en IS NULL AND fecha = (now() AT TIME ZONE `+zona+`)::date) AS cobrado_hoy,
+		NULL::text[] AS deudores FROM dental.cuenta WHERE exigible > pagado`); err != nil {
+		return r, err
+	}
+	r.Deudores, err = sdk.Filas[dominio.Deudor](tx, `SELECT p.id::text, p.nombre, p.telefono, (c.exigible - c.pagado)::text AS saldo,
+		coalesce((SELECT max(fecha)::text FROM dental.movimiento WHERE paciente_id = p.id AND tipo = 'pago' AND anulado_en IS NULL), '') AS ultimo_pago
+		FROM dental.cuenta c JOIN dental.paciente p ON p.id = c.paciente_id WHERE c.exigible > c.pagado ORDER BY c.exigible - c.pagado DESC, p.id LIMIT 200`)
+	return r, err
 }
 
 // AnularMovimiento lo deja sin efecto. Si su caja ya se cerró no se puede,

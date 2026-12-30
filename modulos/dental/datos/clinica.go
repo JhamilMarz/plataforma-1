@@ -1,6 +1,7 @@
 package datos
 
 import (
+	"fmt"
 	"strings"
 
 	"plataforma/modulos/dental/dominio"
@@ -8,7 +9,9 @@ import (
 )
 
 const colLinea = `l.id::text, l.presupuesto_id::text, l.tratamiento_id::text, l.nombre, l.pieza, l.caras, l.precio::text, l.importe::text,
-	coalesce(l.hecha_en::text, '') AS hecha_en, coalesce(l.especialista_id::text, '') AS especialista_id`
+	coalesce(l.hecha_en::text, '') AS hecha_en, coalesce(l.especialista_id::text, '') AS especialista_id,
+	(SELECT count(*)::int FROM dental.evolucion e WHERE e.anulada_en IS NULL AND l.id = ANY(e.avances)
+	  AND e.paciente_id = (SELECT paciente_id FROM dental.presupuesto WHERE id = l.presupuesto_id)) AS sesiones`
 
 // Clinica trae la historia de un paciente.
 func Clinica(tx sdk.Tx, paciente string) (c dominio.Clinica, err error) {
@@ -35,6 +38,11 @@ func Clinica(tx sdk.Tx, paciente string) (c dominio.Clinica, err error) {
 	// Lo pendiente todavía no lo hizo nadie: va quien lo presupuestó.
 	c.Pendientes, err = sdk.Filas[dominio.Linea](tx, `SELECT `+strings.Replace(colLinea, "l.especialista_id", "b.especialista_id", 1)+` FROM dental.linea l JOIN dental.presupuesto b ON b.id = l.presupuesto_id
 		WHERE b.paciente_id = $1 AND b.estado = 'aprobado' AND l.hecha_en IS NULL ORDER BY b.numero, l.orden`, paciente)
+	if err != nil {
+		return c, err
+	}
+	c.Marcado, err = sdk.Filas[dominio.Marcado](tx, `SELECT (creado_en AT TIME ZONE `+zona+`)::date::text AS fecha, marca, array_agg(DISTINCT pieza::int ORDER BY pieza::int) AS piezas
+		FROM dental.hallazgo WHERE paciente_id = $1 AND evolucion_id IS NULL GROUP BY 1, 2 ORDER BY 1 DESC, 2 LIMIT 200`, paciente)
 	return c, err
 }
 
@@ -118,6 +126,17 @@ func Atender(tx sdk.Tx, paciente string, d dominio.DatosAtencion) (string, error
 			return "", sdk.ErrConflicto("Uno de los tratamientos marcados ya se hizo o cambió. Recarga la página.")
 		}
 	}
+	if len(d.Avances) > 0 {
+		n, err := tx.Ejecutar(`UPDATE dental.evolucion SET avances = $2::text[]::uuid[] WHERE id = $1 AND cardinality($2::text[]) = (
+			SELECT count(*) FROM dental.linea l JOIN dental.presupuesto b ON b.id = l.presupuesto_id
+			WHERE b.paciente_id = $3 AND b.estado = 'aprobado' AND l.hecha_en IS NULL AND l.id = ANY($2::text[]::uuid[]))`, evolucion, d.Avances, paciente)
+		if err != nil {
+			return "", err
+		}
+		if n == 0 {
+			return "", sdk.ErrConflicto("Uno de los tratamientos marcados ya se hizo o cambió. Recarga la página.")
+		}
+	}
 	if len(d.Adicionales) > 0 {
 		p := dominio.DatosPresupuesto{PacienteID: paciente, EspecialistaID: d.EspecialistaID, Descuento: "0", Inicial: "0", Lineas: d.Adicionales, Aprobar: true}
 		id, err := crearPresupuesto(tx, p, true)
@@ -192,6 +211,14 @@ func aplicar(tx sdk.Tx, paciente, evolucion string) error {
 			paciente, *c.Pieza, caras, c.Deja, evolucion, tx.UsuarioID()); err != nil {
 			return err
 		}
+	}
+	avances, err := sdk.Filas[dominio.Linea](tx, `SELECT `+colLinea+` FROM dental.linea l JOIN dental.presupuesto b ON b.id = l.presupuesto_id
+		WHERE l.id = ANY((SELECT avances FROM dental.evolucion WHERE id = $1)::uuid[]) ORDER BY b.numero, l.orden`, evolucion)
+	if err != nil {
+		return err
+	}
+	for _, l := range avances {
+		hecho = append(hecho, fmt.Sprintf("%s: sesión %d, sigue en otra", l.Describir(), l.Sesiones))
 	}
 	_, err = tx.Ejecutar(`UPDATE dental.evolucion SET hecho = $2 WHERE id = $1`, evolucion, hecho)
 	return err

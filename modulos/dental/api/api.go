@@ -2,6 +2,7 @@
 package api
 
 import (
+	"strconv"
 	"time"
 
 	"plataforma/modulos/dental/datos"
@@ -25,6 +26,7 @@ func Rutas(r sdk.Router) {
 	r.Get("/base", ver, base)
 	r.Get("/inicio", ver, inicio)
 	r.Get("/reportes", finanzas, reporte)
+	r.Get("/reportes/balance", finanzas, balance)
 	r.Put("/ajustes", configurar, guardarAjustes)
 	r.Post("/especialistas", configurar, guardarEspecialista)
 	r.Put("/especialistas/{id}", configurar, guardarEspecialista)
@@ -68,12 +70,14 @@ func Rutas(r sdk.Router) {
 	r.Get("/caja", cobrar, miCaja)
 	r.Post("/caja", cobrar, abrirCaja)
 	r.Put("/caja/cerrar", cobrar, cerrarCaja)
+	r.Get("/por-cobrar", cobrar, porCobrar)
 	r.Get("/cajas", finanzas, listarCajas)
 	r.Get("/cajas/{id}", finanzas, obtenerCaja)
 	r.Post("/movimientos", cobrar, registrar)
 	r.Post("/gastos", finanzas, registrarGasto)
 	r.Get("/movimientos", finanzas, listarMovimientos)
 	r.Get("/movimientos/total", finanzas, contarMovimientos)
+	r.Get("/movimientos/resumen", finanzas, resumirMovimientos)
 	r.Get("/movimientos/{id}", ver, obtenerMovimiento)
 	r.Put("/movimientos/{id}/anular", cobrar, anularMovimiento)
 }
@@ -210,6 +214,14 @@ func reporte(c *sdk.Ctx) error {
 		return err
 	}
 	return responder(c, func(tx sdk.Tx) (dominio.Reporte, error) { return datos.Reporte(tx, desde, hasta) })
+}
+
+func balance(c *sdk.Ctx) error {
+	anio, err := strconv.Atoi(c.Consulta("anio"))
+	if err != nil || anio < 1900 || anio > 2200 {
+		return sdk.ErrSolicitud("Elige un año.")
+	}
+	return responder(c, func(tx sdk.Tx) (dominio.Balance, error) { return datos.Balance(tx, anio) })
 }
 
 func guardarAjustes(c *sdk.Ctx) error {

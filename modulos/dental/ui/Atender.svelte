@@ -1,11 +1,12 @@
 <!-- Todo lo de una atención en una pantalla y un solo guardado: qué se hizo, la
      nota, las indicaciones y el próximo control. -->
 <script lang="ts">
-  import { Area, Aviso, Boton, Cabecera, Cargando, Fecha, Panel, Seleccion, comoError, escribirFecha, notificar, sumarDias, sumarMeses, type ContextoModulo, type ErrorApi } from '@plataforma/ui'
+  import { Area, Aviso, Boton, Cabecera, Cargando, Confirmar, Fecha, Panel, Seleccion, comoError, escribirFecha, notificar, sumarDias, sumarMeses, type ContextoModulo, type ErrorApi } from '@plataforma/ui'
   import { pedirBase, type Base } from './base.ts'
   import Alertas from './Alertas.svelte'
   import Lineas, { nuevaFila, paraEnviar, type Fila } from './Lineas.svelte'
   import VentanaAntecedentes from './VentanaAntecedentes.svelte'
+  import { explicar, revisarAlergias } from './alergias.ts'
   import { centavos, dinero } from './comun.ts'
   import type { Cita, Clinica, Linea, Paciente } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
@@ -21,10 +22,12 @@
 
   let quien = $state('')
   let hechas = $state<string[]>([])
+  let siguen = $state<string[]>([])
   let adicionales = $state<Fila[]>([])
   let nota = $state('')
   let indicaciones = $state('')
   let control = $state('')
+  let revisando = $state(false)
 
   async function traer() {
     try {
@@ -48,15 +51,19 @@
   traer()
 
   const moneda = $derived(base?.moneda ?? '')
-  const total = $derived(((clinica?.pendientes ?? []).filter((l) => hechas.includes(l.id)).reduce((s, l) => s + centavos(l.importe), 0) + adicionales.reduce((s, l) => s + (centavos(l.precio) || 0), 0)) / 100)
+  const total = $derived(((clinica?.pendientes ?? []).filter((l) => hechas.includes(l.id) && !siguen.includes(l.id)).reduce((s, l) => s + centavos(l.importe), 0) + adicionales.reduce((s, l) => s + (centavos(l.precio) || 0), 0)) / 100)
   const ultimas = $derived((clinica?.evoluciones ?? []).filter((e) => !e.anulada_en).slice(0, 3))
+  const coincidencias = $derived(revisarAlergias(`${indicaciones} ${nota}`, clinica?.antecedentes.alergias ?? ''))
   const lugar = (l: Linea) => [l.pieza ? `pieza ${l.pieza}` : '', l.caras].filter(Boolean).join(', ')
 
+  // Con una coincidencia de alergia pide confirmarlo. No lo impide: decide quien atiende.
+  const enviar = () => (coincidencias.length > 0 ? (revisando = true) : terminar())
   async function terminar() {
+    revisando = false
     ocupado = true
     fallo = undefined
     try {
-      await m.api.post(`/pacientes/${p!.id}/atenciones`, { cita_id: cita?.id ?? '', especialista_id: quien, nota, indicaciones, hechas, adicionales: paraEnviar(adicionales), control })
+      await m.api.post(`/pacientes/${p!.id}/atenciones`, { cita_id: cita?.id ?? '', especialista_id: quien, nota, indicaciones, hechas: hechas.filter((x) => !siguen.includes(x)), avances: hechas.filter((x) => siguen.includes(x)), adicionales: paraEnviar(adicionales), control })
       notificar('Atención guardada')
       m.ir(`/pacientes/${p!.id}${m.puede('dental.cobrar') && total > 0 ? '/cuenta' : ''}`)
     } catch (e) {
@@ -74,17 +81,21 @@
   <Cabecera titulo="Atender a {p.nombre}" />
   <Alertas a={clinica.antecedentes} alEditar={() => (antecedentes = true)} />
   <div class="dos">
-    <form onsubmit={(e) => { e.preventDefault(); terminar() }}>
+    <form onsubmit={(e) => { e.preventDefault(); enviar() }}>
       {#if cita?.motivo}<p class="motivo">Motivo de la cita: <strong>{cita.motivo}</strong></p>{/if}
       <fieldset>
         <legend>¿Qué se hizo hoy?</legend>
         {#each clinica.pendientes as l (l.id)}
-          <label class="linea"><input type="checkbox" value={l.id} bind:group={hechas} /><span>{l.nombre}{#if lugar(l)}<small>{lugar(l)}</small>{/if}</span><span class="monto">{dinero(l.importe, moneda)}</span></label>
+          <div class="linea">
+            <label><input type="checkbox" value={l.id} bind:group={hechas} /><span>{l.nombre}<small>{[lugar(l), l.sesiones ? `van ${l.sesiones} ${l.sesiones === 1 ? 'sesión' : 'sesiones'}` : ''].filter(Boolean).join(', ')}</small></span><span class="monto">{dinero(l.importe, moneda)}</span></label>
+            {#if hechas.includes(l.id)}<label class="sigue"><input type="checkbox" value={l.id} bind:group={siguen} /><span>Sigue en otra sesión. Se cobra al terminar.</span></label>{/if}
+          </div>
         {/each}
         <Lineas bind:filas={adicionales} tratamientos={base.tratamientos} {moneda} etiqueta={clinica.pendientes.length > 0 ? 'Otro tratamiento, fuera del presupuesto' : 'Tratamiento'} error={fallo?.campos.adicionales ?? fallo?.campos.hechas} />
       </fieldset>
       <Area etiqueta="Nota clínica" rows={4} bind:valor={nota} error={fallo?.campos.nota} />
       <Area etiqueta="Indicaciones y receta" bind:valor={indicaciones} error={fallo?.campos.indicaciones} />
+      {#if coincidencias.length > 0}<div class="alergia" role="alert"><strong>Revisa las alergias de {p.nombre}.</strong> {coincidencias.map(explicar).join('; ')}. Registrado: {clinica.antecedentes.alergias}.</div>{/if}
       <div class="control">
         <Fecha etiqueta="Próximo control" min={base.hoy} bind:valor={control} error={fallo?.campos.control} />
         <div class="atajos">
@@ -104,6 +115,9 @@
       <a href={m.enlace(`/pacientes/${p.id}/odontograma`)}>Ver ficha y odontograma</a>
     </Panel>
   </div>
+  {#if revisando}
+    <Confirmar titulo="Coincide con una alergia registrada" detalle="{coincidencias.map(explicar).join('; ')}. En su ficha dice: {clinica.antecedentes.alergias}. ¿Guardar así?" accion="Guardar de todos modos" alConfirmar={terminar} alCerrar={() => (revisando = false)} />
+  {/if}
   {#if antecedentes}
     <VentanaAntecedentes {m} paciente={p.id} inicial={clinica.antecedentes} condiciones={base.condiciones} alGuardar={() => { antecedentes = false; traer() }} alCerrar={() => (antecedentes = false)} />
   {/if}
@@ -115,11 +129,16 @@
   fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   legend { margin-bottom: var(--e2); padding: 0; font-weight: 600; }
   .motivo { margin: 0; }
-  .linea { display: flex; align-items: center; gap: var(--e3); min-height: 2.75rem; margin-bottom: var(--e2); padding: var(--e1) var(--e3); border: 1px solid var(--borde); border-radius: var(--radio); cursor: pointer; }
+  .linea { margin-bottom: var(--e2); border: 1px solid var(--borde); border-radius: var(--radio); }
+  .linea label { display: flex; align-items: center; gap: var(--e3); min-height: 2.75rem; padding: var(--e1) var(--e3); cursor: pointer; }
+  .linea .sigue { min-height: 2.25rem; border-top: 1px solid var(--borde); color: var(--texto-suave); }
+  .alergia { padding: var(--e3); border: 1px solid var(--peligro); border-left-width: 4px; border-radius: var(--radio); }
+  .alergia strong { color: var(--peligro); }
   .linea:has(:checked) { border-color: var(--acento); background: var(--tenue); }
   .linea input { width: 1.125rem; height: 1.125rem; accent-color: var(--acento); }
   .linea span:first-of-type { flex: 1; }
   small { display: block; color: var(--texto-suave); }
+  small::first-letter { text-transform: uppercase; }
   .monto { font-variant-numeric: tabular-nums; }
   .control { display: flex; flex-wrap: wrap; align-items: end; gap: var(--e3); }
   .control > :global([data-campo]) { flex: 0 1 14rem; }

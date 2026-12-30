@@ -54,7 +54,7 @@
     <Indicador etiqueta="Citas de hoy" valor={String(activas.length)} href={m.enlace('/agenda')} />
     <Indicador etiqueta="Pacientes nuevos este mes" valor={String(d.nuevos)} cambio={variacion(d.nuevos, d.nuevos_antes)} href={m.enlace('/pacientes')} />
     <Indicador etiqueta={d.pendientes === 1 ? '1 presupuesto por responder' : `${d.pendientes} presupuestos por responder`} valor={dinero(d.pend_monto, moneda)} href={m.enlace('/presupuestos')} />
-    {#if d.por_cobrar}<Indicador etiqueta="Por cobrar" valor={dinero(d.por_cobrar, moneda)} href={m.enlace('/pacientes')} />{:else}<Indicador etiqueta="Pacientes" valor={String(d.pacientes)} href={m.enlace('/pacientes')} />{/if}
+    {#if d.por_cobrar}<Indicador etiqueta="Por cobrar" valor={dinero(d.por_cobrar, moneda)} href={m.enlace(m.puede('dental.cobrar') ? '/caja/por-cobrar' : '/pacientes')} />{:else}<Indicador etiqueta="Pacientes" valor={String(d.pacientes)} href={m.enlace('/pacientes')} />{/if}
 
     <Panel titulo="Agenda de hoy" detalle={activas.length ? `${atendidas} de ${activas.length} atendidos` : ''}>
       {#if activas.length === 0}<p>No hay citas para hoy.</p>{/if}

@@ -4,7 +4,7 @@
   import FichaCita from './FichaCita.svelte'
   import Rejilla from './Rejilla.svelte'
   import VentanaCita from './VentanaCita.svelte'
-  import { hora, semanaDe } from './comun.ts'
+  import { hora, minutoEn, semanaDe } from './comun.ts'
   import type { Cita } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 
@@ -42,6 +42,14 @@
     ? semana.map((d) => ({ id: d, titulo: escribirFecha(d, 'larga').split(',')[0]!, detalle: d.slice(8), hoy: d === base?.hoy }))
     : especialistas.filter((p) => !quien || p.id === quien).map((p) => ({ id: p.id, titulo: p.nombre, color: p.color })))
 
+  let minuto = $state(0)
+  $effect(() => {
+    minuto = minutoEn(m.empresa.zona)
+    const reloj = setInterval(() => (minuto = minutoEn(m.empresa.zona)), 60_000)
+    return () => clearInterval(reloj)
+  })
+  const ahora = $derived({ minuto, columnas: vista === 'semana' ? [base?.hoy ?? ''] : fecha === base?.hoy ? columnas.map((c) => c.id) : [] })
+
   function mover(n: number) { fecha = vista === 'mes' ? sumarMeses(fecha, n) : sumarDias(fecha, vista === 'semana' ? 7 * n : n) }
   const nueva = (columna: string, inicio: number) => (editando = vista === 'semana' ? { fecha: columna, inicio, especialista_id: quien || undefined } : { fecha, inicio, especialista_id: columna })
   async function cambiarHora(c: Cita, columna: string, inicio: number) {
@@ -77,7 +85,7 @@
     <Mes bind:mes={fecha} eventos={visibles.map((c) => ({ id: c.id, fecha: c.fecha, hora: hora(c.inicio), texto: c.paciente, tipo: c.estado === 'en_sala' ? 'alerta' : c.estado === 'atendida' ? 'bien' : c.estado === 'cancelada' || c.estado === 'no_asistio' ? 'inactivo' : undefined }))}
       alElegir={(e) => (abierta = citas.find((c) => c.id === e.id) ?? null)} alElegirDia={(d) => { fecha = d; vista = 'dia' }} />
   {:else}
-    <Rejilla {columnas} citas={visibles} columnaDe={(c) => (vista === 'semana' ? c.fecha : c.especialista_id)} colorDe={color} abre={base.ajustes.abre} cierra={base.ajustes.cierra}
+    <Rejilla {columnas} citas={visibles} columnaDe={(c) => (vista === 'semana' ? c.fecha : c.especialista_id)} colorDe={color} abre={base.ajustes.abre} cierra={base.ajustes.cierra} {ahora}
       alCrear={agenda ? nueva : undefined} alElegir={(c) => (abierta = c)} alMover={agenda ? cambiarHora : undefined} />
   {/if}
 {/if}

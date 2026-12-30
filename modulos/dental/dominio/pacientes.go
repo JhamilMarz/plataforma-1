@@ -97,6 +97,8 @@ type Cita struct {
 	Minutos        int    `json:"minutos"`
 	Motivo         string `json:"motivo"`
 	Estado         string `json:"estado"`
+	// MotivoCancelacion dice por qué se canceló.
+	MotivoCancelacion string `json:"motivo_cancelacion"`
 }
 
 // DatosCita es lo que se ingresa al crear o modificar.
@@ -163,6 +165,23 @@ type Inicio struct {
 	NuevosAntes int        `json:"nuevos_antes"`
 	Pacientes   int        `json:"pacientes"`
 	Finanzas    *Meses     `json:"finanzas"`
+}
+
+// PorCobrar son los pacientes que deben, del que más debe al que menos.
+type PorCobrar struct {
+	Total      string   `json:"total"`
+	Pacientes  int      `json:"pacientes"`
+	CobradoHoy string   `json:"cobrado_hoy"`
+	Deudores   []Deudor `json:"deudores"` // los primeros
+}
+
+// Deudor es un paciente con saldo. UltimoPago es vacío si nunca pagó.
+type Deudor struct {
+	ID         string `json:"id"`
+	Nombre     string `json:"nombre"`
+	Telefono   string `json:"telefono"`
+	Saldo      string `json:"saldo"`
+	UltimoPago string `json:"ultimo_pago"`
 }
 
 // Contacto es una persona a la que conviene llamar.
