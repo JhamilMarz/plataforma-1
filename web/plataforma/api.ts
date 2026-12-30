@@ -11,7 +11,8 @@ export interface Yo {
   empresas: { slug: string; nombre: string }[]
   /** Empresas que un super admin puede ver ahora, solo lectura. */
   soporte: { slug: string; nombre: string }[]
-  demo: boolean
+  /** Se pueden registrar empresas. */
+  registro: boolean
 }
 
 export async function salir() {

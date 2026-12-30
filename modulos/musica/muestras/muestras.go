@@ -1,6 +1,6 @@
 // Package muestras trae tres pistas cortas, hechas para este proyecto, para
 // probar el módulo sin subir nada. Viajan dentro del programa: no ocupan el
-// espacio de la música ni dejan restos al reiniciar la Demo.
+// espacio de la música.
 package muestras
 
 import (

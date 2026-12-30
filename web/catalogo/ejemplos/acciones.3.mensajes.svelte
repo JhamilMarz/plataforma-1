@@ -9,6 +9,7 @@
 </div>
 <p><Estado tipo="bien">Activo</Estado> <Estado tipo="alerta">Por vencer</Estado> <Estado tipo="inactivo">Apagado</Estado></p>
 <Progreso etiqueta="Pedidos preparados" valor={18} maximo={24} texto="18 de 24" />
+<Progreso etiqueta="Espacio usado" valor={92} texto="92 %" alerta />
 <Vacio icono="calendario" titulo="Todavía no hay citas" detalle="Cuando agendes la primera, aparecerá aquí." accion={{ texto: 'Nueva cita', href: '#acciones' }} />
 <Cargando filas={3} />
 

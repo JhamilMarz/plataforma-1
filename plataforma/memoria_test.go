@@ -92,10 +92,10 @@ func TestMemoriaNoDemoraQuitarUnAcceso(t *testing.T) {
 			t.Errorf("%s: respondió %d, se esperaba %d", nombre, p.Estado, estado)
 		}
 	}
-	cambio("apagar el módulo", s, "PUT", empresa, entradaEmpresa{"Andina", true, []string{}}, 403)
-	s.api("PUT", empresa, entradaEmpresa{"Andina", true, []string{"productos"}}, 204, nil)
-	cambio("apagar la empresa", s, "PUT", empresa, entradaEmpresa{"Andina", false, []string{"productos"}}, 403)
-	s.api("PUT", empresa, entradaEmpresa{"Andina", true, []string{"productos"}}, 204, nil)
+	cambio("apagar el módulo", s, "PUT", empresa, entradaEmpresa{Nombre: "Andina", Activa: true, Modulos: []string{}, Plan: planMedida}, 403)
+	s.api("PUT", empresa, entradaEmpresa{Nombre: "Andina", Activa: true, Modulos: []string{"productos"}, Plan: planMedida}, 204, nil)
+	cambio("apagar la empresa", s, "PUT", empresa, entradaEmpresa{Nombre: "Andina", Activa: false, Modulos: []string{"productos"}, Plan: planMedida}, 403)
+	s.api("PUT", empresa, entradaEmpresa{Nombre: "Andina", Activa: true, Modulos: []string{"productos"}, Plan: planMedida}, 204, nil)
 	cambio("quitar un permiso del rol", n, "PUT", equipo+"/roles/"+consulta, cuerpoRol{"Productos: Consulta", []string{"productos.editar"}}, 403)
 	n.api("PUT", equipo+"/roles/"+consulta, cuerpoRol{"Productos: Consulta", []string{"productos.ver"}}, 204, nil)
 	cambio("apagar la cuenta", s, "PUT", "/api/admin/personas/"+id, map[string]bool{"activo": false}, 401)

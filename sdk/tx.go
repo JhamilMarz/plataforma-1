@@ -16,6 +16,8 @@ type Tx struct {
 	pg      pgx.Tx
 	modulo  string
 	usuario *Usuario
+	// auditados cuenta los cambios registrados: con alguno, es un movimiento.
+	auditados *int
 }
 
 // Ejecutar corre una sentencia y devuelve la cantidad de filas afectadas.
@@ -37,6 +39,7 @@ func (t Tx) Auditar(accion, objeto string, detalle map[string]any) error {
 	_, err = t.pg.Exec(t.ctx,
 		`INSERT INTO sdk.auditoria (usuario_id, modulo, accion, objeto, detalle) VALUES ($1, $2, $3, $4, $5::jsonb)`,
 		t.usuario.ID, t.modulo, accion, objeto, string(d))
+	*t.auditados++
 	return err
 }
 
@@ -83,14 +86,26 @@ func una[T any](t Tx, f pgx.RowToFunc[T], sql string, args []any) (T, error) {
 // EnTx abre una transacción con el rol del módulo y la empresa fijada, y la
 // confirma si f no falla. La usa el anfitrión; los módulos usan Ctx.Tx.
 func EnTx(ctx context.Context, bd Conexion, modulo string, empresa Empresa, u Usuario, f func(Tx) error) error {
+	return enTx(ctx, bd, modulo, empresa, u, &Topes{}, f)
+}
+
+// enTx además cuenta lo que la transacción agrega y no deja pasar los topes.
+// Con topes nil no cuenta nada, para las que solo leen.
+func enTx(ctx context.Context, bd Conexion, modulo string, empresa Empresa, u Usuario, topes *Topes, f func(Tx) error) error {
 	return pgx.BeginFunc(ctx, bd, func(pg pgx.Tx) error {
-		_, err := pg.Exec(ctx,
-			`SELECT set_config('role', $1, true), set_config('plataforma.tenant_id', $2, true)`,
-			"mod_"+modulo, empresa.ID)
-		if err != nil {
+		antes, args := int64(0), []any{"mod_" + modulo, empresa.ID}
+		cuenta := "0::bigint"
+		if topes != nil {
+			cuenta, args = fmt.Sprintf(filasNetas, "$3"), append(args, modulo)
+		}
+		if err := pg.QueryRow(ctx, `SELECT `+cuenta+` FROM (SELECT set_config('role', $1, true), set_config('plataforma.tenant_id', $2, true)) x`, args...).Scan(&antes); err != nil {
 			return fmt.Errorf("fijar empresa: %w", err)
 		}
-		return f(Tx{ctx: ctx, pg: pg, modulo: modulo, usuario: &u})
+		auditados := 0
+		if err := f(Tx{ctx: ctx, pg: pg, modulo: modulo, usuario: &u, auditados: &auditados}); err != nil || topes == nil {
+			return err
+		}
+		return contar(ctx, pg, modulo, empresa.ID, antes, auditados, *topes)
 	})
 }
 

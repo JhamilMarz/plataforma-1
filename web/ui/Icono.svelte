@@ -15,6 +15,7 @@
     subir: 'M12 16V5M8 9l4-4 4 4M4 15v5h16v-5',
     listo: 'M5 13l4 4L19 7',
     empresa: 'M4 20V5h10v15M14 10h6v10M3 20h18M8 9h2M8 13h2',
+    plan: 'M4 4h16v5H4zM4 13h7v7H4zM15 13h5v7h-5z',
     personas: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 2.5-6 6-6s6 2 6 6M16 5a3.5 3.5 0 0 1 0 6M18 14.5c2 .8 3 2.7 3 5.5',
     reproducir: 'M8 5l11 7-11 7z',
     pausar: 'M7 5.5h2.5v13H7zM14.5 5.5H17v13h-2.5z',

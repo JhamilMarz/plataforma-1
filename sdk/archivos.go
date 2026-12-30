@@ -20,6 +20,8 @@ type Almacen interface {
 	// Abrir devuelve ErrNoEncontrado si no existe.
 	Abrir(ctx context.Context, clave string) (io.ReadSeekCloser, error)
 	Borrar(ctx context.Context, clave string) error
+	// Usado es cuánto ocupa una empresa, en bytes.
+	Usado(empresa string) int64
 }
 
 // Archivo es lo que se acaba de recibir. El ID sirve para abrirlo, enviarlo o
@@ -62,15 +64,15 @@ func (c *Ctx) clave(id string) (string, error) {
 // sin cargarlo en memoria. Si el handler termina con un error, se borra solo.
 // Se llama antes de abrir la transacción.
 func (c *Ctx) RecibirArchivo(maximo int64) (Archivo, error) {
-	if c.sinArchivos {
-		return Archivo{}, &Error{Estado: 403, Codigo: "sin_archivos", Mensaje: "En la Demo no se pueden subir archivos."}
-	}
 	if c.archivos == nil {
 		return Archivo{}, errors.New("no hay un almacén de archivos configurado")
 	}
 	grande := &Error{Estado: 413, Codigo: "archivo_grande", Mensaje: fmt.Sprintf("El archivo pesa demasiado. El máximo es %d MB.", maximo>>20)}
 	if c.r.ContentLength > maximo {
 		return Archivo{}, grande
+	}
+	if c.lleno(c.r.ContentLength) {
+		return Archivo{}, errEspacio(*c.topes.Espacio)
 	}
 	id := uuid.NewV7().String()
 	clave, err := c.clave(id)
@@ -93,15 +95,25 @@ func (c *Ctx) RecibirArchivo(maximo int64) (Archivo, error) {
 	if err != nil {
 		return Archivo{}, err
 	}
-	c.nuevos = append(c.nuevos, clave)
+	c.nuevos = append(c.nuevos, clave) // si algo falla desde aquí, se borra
 	ctx, cancelar := context.WithTimeout(base, 15*time.Second)
 	c.alTerminar = append(c.alTerminar, cancelar)
 	c.r = c.r.WithContext(ctx)
+	if c.lleno(0) { // no se conocía su tamaño, o subieron varios a la vez
+		return Archivo{}, errEspacio(*c.topes.Espacio)
+	}
 	if n == 0 {
 		return Archivo{}, ErrSolicitud("El archivo está vacío.")
 	}
 	return Archivo{ID: id, Tamano: n, Huella: hex.EncodeToString(huella.Sum(nil))}, nil
 }
+
+// lleno dice si con esos bytes más la empresa supera el espacio de su plan.
+func (c *Ctx) lleno(mas int64) bool {
+	return c.topes.Espacio != nil && c.archivos.Usado(c.empresa.ID)+max(mas, 0) > *c.topes.Espacio
+}
+
+func errEspacio(tope int64) error { return ErrLimite("MB en archivos", tope>>20) }
 
 // lector distingue un fallo de la conexión de uno del almacén.
 type lector struct {

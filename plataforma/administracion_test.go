@@ -1,12 +1,10 @@
 package plataforma
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
 
-	"plataforma/modulos/musica"
 	"plataforma/modulos/productos"
 	"plataforma/sdk"
 )
@@ -51,18 +49,18 @@ func TestSuperAdminGestionaEmpresas(t *testing.T) {
 
 	emp := s.empresaAdmin("andina")
 	ruta := "/api/admin/empresas/" + emp.ID
-	s.api("PUT", ruta, entradaEmpresa{"Andina", true, []string{"productos"}}, 204, nil)
+	s.api("PUT", ruta, entradaEmpresa{Nombre: "Andina", Activa: true, Modulos: []string{"productos"}, Plan: planMedida}, 204, nil)
 	dueno.api("POST", "/api/t/andina/m/productos/", map[string]string{"sku": "A", "nombre": "Café", "precio": "1"}, 201, nil)
-	s.api("PUT", ruta, entradaEmpresa{"Andina", true, []string{"inventado"}}, 422, nil)
-	s.api("PUT", ruta, entradaEmpresa{"Andina", true, nil}, 204, nil)
+	s.api("PUT", ruta, entradaEmpresa{Nombre: "Andina", Activa: true, Modulos: []string{"inventado"}, Plan: planMedida}, 422, nil)
+	s.api("PUT", ruta, entradaEmpresa{Nombre: "Andina", Activa: true, Modulos: nil, Plan: planMedida}, 204, nil)
 	dueno.api("GET", "/api/t/andina/m/productos/", nil, 403, nil)
-	s.api("PUT", ruta, entradaEmpresa{"Andina SRL", true, []string{"productos"}}, 204, nil)
+	s.api("PUT", ruta, entradaEmpresa{Nombre: "Andina SRL", Activa: true, Modulos: []string{"productos"}, Plan: planMedida}, 204, nil)
 	if p := dueno.api("GET", "/api/t/andina/m/productos/", nil, 200, nil); !strings.Contains(p.Cuerpo, "Café") {
 		t.Error("apagar el módulo perdió los datos")
 	}
-	s.api("PUT", ruta, entradaEmpresa{"Andina SRL", false, []string{"productos"}}, 204, nil)
+	s.api("PUT", ruta, entradaEmpresa{Nombre: "Andina SRL", Activa: false, Modulos: []string{"productos"}, Plan: planMedida}, 204, nil)
 	dueno.api("GET", "/api/t/andina/contexto", nil, 403, nil)
-	s.api("PUT", ruta, entradaEmpresa{"Andina SRL", true, []string{"productos"}}, 204, nil)
+	s.api("PUT", ruta, entradaEmpresa{Nombre: "Andina SRL", Activa: true, Modulos: []string{"productos"}, Plan: planMedida}, 204, nil)
 
 	otro := correoNuevo("otra")
 	s.api("POST", ruta+"/administrador", map[string]string{"correo": otro}, 204, nil)
@@ -165,78 +163,4 @@ func TestSoporteTemporal(t *testing.T) {
 	}
 	e.ejecutar(`UPDATE plataforma.soporte SET hasta = now()`)
 	s.api("GET", lista, nil, 403, nil)
-}
-
-func TestDemo(t *testing.T) {
-	e := montar(t, productos.Nuevo(), musica.Nuevo())
-	n := e.navegador()
-	hay := func() bool {
-		var o map[string]bool
-		n.api("GET", "/api/opciones", nil, 200, &o)
-		return o["demo"]
-	}
-	if hay() {
-		t.Error("la demo nace encendida")
-	}
-	n.api("POST", "/auth/demo", nil, 404, nil)
-
-	s := e.superAdmin()
-	ruta := "/api/admin/empresas/" + s.empresaAdmin("demo").ID
-	s.api("PUT", ruta, entradaEmpresa{"Demo", true, []string{"musica", "productos"}}, 204, nil)
-	if !hay() {
-		t.Error("la demo no se encendió")
-	}
-	n.api("POST", "/auth/demo", nil, 200, nil)
-	var yo respuestaYo
-	n.api("GET", "/api/yo", nil, 200, &yo)
-	if !yo.Demo || yo.SuperAdmin != "" || len(yo.Empresas) != 1 {
-		t.Errorf("sesión de demo: %+v", yo)
-	}
-	const lista = "/api/t/demo/m/productos/"
-	total := func() int {
-		var p struct{ Items []json.RawMessage }
-		n.api("GET", lista, nil, 200, &p)
-		return len(p.Items)
-	}
-	ejemplos := total()
-	if ejemplos == 0 {
-		t.Error("la demo no tiene ejemplos")
-	}
-	n.api("POST", lista, map[string]string{"sku": "VISITA", "nombre": "De una visita", "precio": "1"}, 201, nil)
-
-	// Escucha la música de ejemplo, pero cualquiera entra a la demo: no sube nada.
-	var canciones struct{ Canciones []struct{ ID string } }
-	n.api("GET", "/api/t/demo/m/musica/", nil, 200, &canciones)
-	if len(canciones.Canciones) == 0 {
-		t.Fatal("la demo no tiene música")
-	}
-	n.api("GET", "/api/t/demo/m/musica/canciones/"+canciones.Canciones[0].ID+"/audio", nil, 200, nil)
-	n.api("POST", "/api/t/demo/m/musica/canciones", "archivo", 403, nil)
-
-	// No administra, no invita y no ve otras empresas.
-	otra, _ := e.empresa("andina")
-	otra.api("POST", "/api/t/andina/m/productos/", map[string]string{"sku": "A", "nombre": "Café", "precio": "1"}, 201, nil)
-	n.api("GET", "/api/t/demo/equipo", nil, 403, nil)
-	n.api("POST", "/api/t/demo/equipo/invitaciones", cuerpoRoles{"x@ejemplo.test", []string{yo.ID}}, 403, nil)
-	n.api("GET", "/api/t/andina/m/productos/", nil, 403, nil)
-	n.api("GET", "/api/admin/empresas", nil, 403, nil)
-
-	// El reinicio diario borra solo lo de la demo, y una sola vez por día.
-	if err := e.p.reiniciarDemoSiToca(t.Context()); err != nil || total() != ejemplos+1 {
-		t.Errorf("reinició antes de tiempo: %v", err)
-	}
-	e.ejecutar(`UPDATE plataforma.tenant SET reiniciada_en = now() - interval '25 hours' WHERE demo`)
-	if err := e.p.reiniciarDemoSiToca(t.Context()); err != nil || total() != ejemplos {
-		t.Errorf("no reinició: %v, quedan %d", err, total())
-	}
-	if p := otra.api("GET", "/api/t/andina/m/productos/", nil, 200, nil); !strings.Contains(p.Cuerpo, "Café") {
-		t.Error("el reinicio borró datos de otra empresa")
-	}
-
-	e.ejecutar(`UPDATE plataforma.sesion SET vista_en = now() - interval '31 minutes' WHERE refresh IS NULL`)
-	n.api("GET", "/api/yo", nil, 401, nil)
-	n.api("POST", "/auth/demo", nil, 200, nil)
-	s.api("PUT", ruta, entradaEmpresa{"Demo", false, []string{"productos"}}, 204, nil)
-	n.api("GET", lista, nil, 403, nil)
-	n.api("POST", "/auth/salir", nil, 204, nil)
 }

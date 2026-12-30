@@ -51,17 +51,22 @@ type Plataforma struct {
 	http        *http.Client
 	modulos     *anfitrion.Servidor
 	manifiestos []sdk.Manifiesto
-	instalados  map[string]sdk.Modulo // por id
+	disco       *anfitrion.Disco
 	// Correos por empresa, para que nadie use la plataforma para hacer spam.
 	limiteCorreos *limite
-	memoria       *memoria
-	manejador     http.Handler
+	// Registros de empresas, que también envían correos.
+	registrosIP, registrosCorreo, registrosTotal *limite
+	pausaRegistro                                time.Duration
+	memoria                                      *memoria
+	manejador                                    http.Handler
 }
 
 // Nueva se conecta al proveedor de identidad y arma las rutas.
 func Nueva(ctx context.Context, c Config, bd *pgxpool.Pool, log *slog.Logger, modulos ...sdk.Modulo) (*Plataforma, error) {
 	p := &Plataforma{cfg: c, bd: bd, log: log, fallos: anfitrion.Fallos{Log: log, Detallado: !c.EsProduccion()},
-		cuentas: c.cuentas(), http: clienteHTTP(), limiteCorreos: nuevoLimite(50, time.Hour), memoria: nuevaMemoria(duraMemoria)}
+		cuentas: c.cuentas(), http: clienteHTTP(), limiteCorreos: nuevoLimite(50, time.Hour),
+		registrosIP: nuevoLimite(30, time.Hour), registrosCorreo: nuevoLimite(3, time.Hour), registrosTotal: nuevoLimite(200, 24*time.Hour), pausaRegistro: 2 * time.Second,
+		memoria: nuevaMemoria(duraMemoria)}
 	disco, err := anfitrion.NuevoDisco(c.Archivos, c.ArchivosMaximo)
 	if err != nil {
 		return nil, err
@@ -69,15 +74,7 @@ func Nueva(ctx context.Context, c Config, bd *pgxpool.Pool, log *slog.Logger, mo
 	if p.modulos, err = anfitrion.Nuevo(ctx, bd, p, anfitrion.Opciones{Fallos: p.fallos, Archivos: disco}, modulos...); err != nil {
 		return nil, err
 	}
-	p.manifiestos, p.instalados = p.modulos.Manifiestos(), map[string]sdk.Modulo{}
-	for _, m := range modulos {
-		man, err := sdk.LeerManifiesto(m.Archivos())
-		if err != nil {
-			return nil, err
-		}
-		p.instalados[man.ID] = m
-	}
-
+	p.manifiestos, p.disco = p.modulos.Manifiestos(), disco
 	if p.ingreso, err = p.conectar(ctx); err != nil {
 		return nil, err
 	}
@@ -123,12 +120,14 @@ func (p *Plataforma) rutas() http.Handler {
 	poner("GET /auth/entrar", limitada(p.entrar))
 	poner("GET /auth/retorno", limitada(p.retorno))
 	poner("POST /auth/salir", p.salir)
-	poner("POST /auth/demo", limitada(p.entrarDemo))
 	poner("GET /api/opciones", p.opciones)
 	poner("GET /api/yo", p.yo)
 	poner("POST /api/invitacion/ver", limitada(p.verInvitacion))
 	poner("POST /api/invitacion/aceptar", limitada(p.aceptarInvitacion))
+	poner("GET /api/planes", limitada(p.verPlanes))
+	poner("POST /api/registro", limitada(p.registrar))
 	p.rutasEquipo(poner)
+	p.rutasEmpresa(poner)
 	p.rutasAdministracion(poner)
 	mux.Handle("/api/t/", p.modulos)
 	poner("/api/", func(http.ResponseWriter, *http.Request) error { return sdk.ErrNoEncontrado() })
@@ -147,11 +146,11 @@ func (p *Plataforma) rutas() http.Handler {
 // opciones dice qué formas de entrar hay, para dibujar los botones. passkey
 // indica que el segundo factor es una passkey y no un código.
 func (p *Plataforma) opciones(w http.ResponseWriter, r *http.Request) error {
-	demo, err := p.hayDemo(r.Context())
-	if err != nil {
+	var registro bool
+	if err := p.bd.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM plataforma.oferta)`).Scan(&registro); err != nil {
 		return err
 	}
-	return anfitrion.JSON(w, 200, map[string]bool{"google": p.cfg.GoogleID != "", "demo": demo, "passkey": p.cfg.esRauthy()})
+	return anfitrion.JSON(w, 200, map[string]bool{"google": p.cfg.GoogleID != "", "registro": registro, "passkey": p.cfg.esRauthy()})
 }
 
 // consulta es lo común a una conexión y a una transacción.

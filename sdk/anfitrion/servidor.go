@@ -27,21 +27,32 @@ type Acceso struct {
 	Usuario  sdk.Usuario
 	Modulos  map[string]bool // módulos activos de la empresa
 	Permisos map[string]bool
-	// SinArchivos impide subir archivos, por ejemplo en la Demo, que es pública.
-	SinArchivos bool
+	Topes    sdk.Topes
+	// VenceEn termina el plan. Desde entonces los módulos son de solo lectura.
+	// Cero es que no vence.
+	VenceEn time.Time
+	// Avisos son textos cortos para la barra superior, por ejemplo cuánto queda
+	// de la prueba.
+	Avisos []string
 }
+
+// Vencida dice si el plan de la empresa ya terminó.
+func (a Acceso) Vencida() bool { return !a.VenceEn.IsZero() && !time.Now().Before(a.VenceEn) }
 
 // Identidad resuelve quién hace la petición y qué puede hacer en la empresa.
 // Hay dos implementaciones: la real (plataforma) y la simulada (devkit).
 type Identidad interface {
 	// Resolver devuelve ErrSinSesion o ErrSinAcceso si corresponde.
 	Resolver(r *http.Request, slugEmpresa string) (Acceso, error)
+	// Equipo devuelve quiénes tienen un permiso en la empresa, por nombre.
+	Equipo(ctx context.Context, empresa sdk.Empresa, permiso string) ([]sdk.Usuario, error)
 }
 
 // Errores de acceso. Una empresa ajena y una inexistente responden igual.
 var (
 	ErrSinSesion error = &sdk.Error{Estado: 401, Codigo: "sin_sesion", Mensaje: "Inicia sesión para continuar."}
 	ErrSinAcceso error = &sdk.Error{Estado: 403, Codigo: "sin_acceso", Mensaje: "No tienes acceso."}
+	ErrVencida   error = &sdk.Error{Estado: 403, Codigo: "plan_vencido", Mensaje: "El plan de tu empresa terminó. Puedes ver tus datos, pero no cambiarlos. Quien administra la empresa puede pedir otro plan."}
 )
 
 const limiteTiempo = 15 * time.Second
@@ -144,9 +155,19 @@ func (r *router) registrar(metodo, ruta, permiso string, h sdk.Handler) {
 			r.s.fallos.Responder(w, req, ErrSinAcceso)
 			return
 		}
+		if a.Vencida() && metodo != http.MethodGet {
+			r.s.fallos.Responder(w, req, ErrVencida)
+			return
+		}
 		if err := sdk.Atender(sdk.Peticion{W: w, R: req, BD: r.s.bd, Modulo: id,
 			Empresa: a.Empresa, Usuario: a.Usuario, Permisos: a.Permisos,
-			Archivos: r.s.archivos, SinArchivos: a.SinArchivos,
+			Archivos: r.s.archivos, Topes: a.Topes,
+			Equipo: func(ctx context.Context, p string) ([]sdk.Usuario, error) {
+				if _, ok := r.mo.man.Permisos[p]; !ok {
+					return nil, fmt.Errorf("el permiso %q no está en modulo.yaml", p)
+				}
+				return r.s.identidad.Equipo(ctx, a.Empresa, p)
+			},
 			Responder: func(estado int, cuerpo []byte) { responder(w, estado, cuerpo) },
 			Avisar:    func(err error) { r.s.fallos.Registrar(req, err) }}, h); err != nil {
 			r.s.fallos.Responder(w, req, err)
@@ -235,6 +256,7 @@ type Contexto struct {
 	Usuario  sdk.Usuario      `json:"usuario"`
 	Permisos []string         `json:"permisos"`
 	Modulos  []ModuloContexto `json:"modulos"`
+	Avisos   []string         `json:"avisos"`
 }
 
 // ModuloContexto es un módulo activo, con el menú que la persona puede ver.
@@ -245,7 +267,10 @@ type ModuloContexto struct {
 }
 
 func (s *Servidor) contexto(w http.ResponseWriter, r *http.Request, a Acceso) {
-	c := Contexto{Empresa: a.Empresa, Usuario: a.Usuario, Permisos: []string{}, Modulos: []ModuloContexto{}}
+	c := Contexto{Empresa: a.Empresa, Usuario: a.Usuario, Permisos: []string{}, Modulos: []ModuloContexto{}, Avisos: a.Avisos}
+	if c.Avisos == nil {
+		c.Avisos = []string{}
+	}
 	for _, p := range slices.Sorted(maps.Keys(a.Permisos)) {
 		if a.Permisos[p] {
 			c.Permisos = append(c.Permisos, p)

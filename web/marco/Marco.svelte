@@ -19,9 +19,10 @@
 
   type Contexto = Pick<ContextoModulo, 'empresa' | 'usuario'> & {
     permisos: string[]
+    avisos: string[]
     modulos: { id: string; nombre: string; menu: { texto: string; ruta: string }[] }[]
   }
-  let { modulos, paginas = {}, avisos, cambios, cuenta, camino, navegar }: {
+  let { modulos, paginas = {}, avisos = [], cambios, cuenta, camino, navegar }: {
     modulos: Registro
     paginas?: Record<string, PaginaPropia>
     avisos?: string[]
@@ -139,7 +140,7 @@
       <main aria-busy="true"></main>
     {:then inicial}
       {const c = $derived(reciente?.empresa.slug === inicial.empresa.slug ? reciente : inicial)}
-      <Armazon titulo={c.empresa.nombre} etiqueta="Módulos" secciones={secciones(c)} {camino} usuario={c.usuario.nombre} {avisos} {cambios} {cuenta}>
+      <Armazon titulo={c.empresa.nombre} etiqueta="Módulos" secciones={secciones(c)} {camino} usuario={c.usuario.nombre} avisos={[...avisos, ...c.avisos]} {cambios} {cuenta}>
         {#if url!.pagina}
           {#if pagina && c.permisos.includes(pagina.permiso)}
             <pagina.pantalla api={crearApi(`/api/t/${c.empresa.slug}/${url!.pagina}`)} usuario={c.usuario} />

@@ -24,7 +24,7 @@
     secciones: Seccion[]
     camino: string
     usuario: string
-    /** Etiquetas junto al título, por ejemplo "Demo". */
+    /** Etiquetas junto al título, por ejemplo "Solo lectura". */
     avisos?: string[]
     /** Otras empresas a las que puede pasar. */
     cambios?: Opcion[]

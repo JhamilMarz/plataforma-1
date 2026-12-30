@@ -1,10 +1,12 @@
 package devkit
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 
 	"plataforma/sdk"
 	"plataforma/sdk/anfitrion"
@@ -14,8 +16,8 @@ const cookiePersona = "devkit_persona"
 
 // Empresas simuladas.
 var empresas = []sdk.Empresa{
-	{ID: "00000000-0000-7000-8000-00000000000a", Slug: "andina", Nombre: "Comercial Andina"},
-	{ID: "00000000-0000-7000-8000-00000000000b", Slug: "del-sur", Nombre: "Distribuidora del Sur"},
+	{ID: "00000000-0000-7000-8000-00000000000a", Slug: "andina", Nombre: "Comercial Andina", Moneda: "BOB", Zona: "America/La_Paz"},
+	{ID: "00000000-0000-7000-8000-00000000000b", Slug: "del-sur", Nombre: "Distribuidora del Sur", Moneda: "PEN", Zona: "America/Lima"},
 }
 
 type persona struct {
@@ -74,4 +76,15 @@ func (i identidad) Resolver(r *http.Request, slug string) (anfitrion.Acceso, err
 		}
 	}
 	return anfitrion.Acceso{}, anfitrion.ErrSinAcceso
+}
+
+// Equipo devuelve las personas simuladas que tienen el permiso.
+func (i identidad) Equipo(_ context.Context, _ sdk.Empresa, permiso string) (us []sdk.Usuario, _ error) {
+	for _, p := range i.personas {
+		if p.permisos[permiso] {
+			us = append(us, p.Usuario)
+		}
+	}
+	slices.SortFunc(us, func(a, b sdk.Usuario) int { return strings.Compare(a.Nombre, b.Nombre) })
+	return us, nil
 }

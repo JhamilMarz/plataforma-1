@@ -4,8 +4,8 @@ Base para varios negocios (consultorio, inventario, CRM...). Cada negocio es un
 módulo que se desarrolla y se prueba solo, sin login. Al integrarse recibe
 identidad, permisos y aislamiento por empresa.
 
-**Estado:** etapa 5 de 6. Hay login por invitación, empresas, roles, módulos por
-empresa, panel del super admin y Demo. Para publicarla en un servidor, sigue
+**Estado:** etapa 5 de 6. Cada empresa se registra, invita a su equipo y elige sus
+módulos, con los límites de su plan. Hay un panel del super admin. Para publicarla en un servidor, sigue
 [estos pasos](docs/despliegue.md).
 
 ## Probarlo
@@ -23,7 +23,8 @@ Para entrar a la plataforma, invítate como super admin:
 docker compose run --rm plataforma super-admin tu@ejemplo.test
 ```
 Necesitas una aplicación de códigos en el teléfono, como Google Authenticator.
-Desde el panel creas empresas, enciendes módulos y activas la Demo.
+Desde el panel creas empresas y cambias planes. En **Planes** eliges qué sistemas
+se ofrecen: con al menos uno, cualquiera puede registrar su empresa.
 
 Los correos no salen a internet: llegan al buzón simulado, en
 http://localhost:8025. Google es opcional y se activa con [estos pasos](docs/google.md).

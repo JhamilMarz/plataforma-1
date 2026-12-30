@@ -4,11 +4,13 @@
   import { comoError } from './api.ts'
 
   // Se muestra mientras exista: {#if algo}<Confirmar ... />{/if}
-  let { titulo, detalle, accion, alConfirmar, alCerrar }: {
+  let { titulo, detalle, accion, tono = 'peligro', alConfirmar, alCerrar }: {
     titulo: string
     detalle: string
     /** Texto del botón, con el verbo de la acción: "Eliminar". */
     accion: string
+    /** 'principal' si se puede deshacer o no se pierde nada. */
+    tono?: 'peligro' | 'principal'
     alConfirmar: () => Promise<void>
     alCerrar: () => void
   } = $props()
@@ -36,7 +38,7 @@
   {#if error}<Aviso tipo="error">{error}</Aviso>{/if}
   <div>
     <Boton onclick={alCerrar} disabled={ocupado}>Cancelar</Boton>
-    <Boton tono="peligro" onclick={confirmar} disabled={ocupado}>{accion}</Boton>
+    <Boton {tono} onclick={confirmar} disabled={ocupado}>{accion}</Boton>
   </div>
 </dialog>
 

@@ -23,7 +23,7 @@ func Insertar(tx sdk.Tx, d dominio.DatosElemento) (dominio.Elemento, error) {
 		VALUES ($1, $2) RETURNING `+columnas, d.Nombre, tx.UsuarioID())
 }
 
-// Ejemplos crea datos ficticios para desarrollo y Demo.
+// Ejemplos crea datos ficticios para desarrollo y pruebas.
 func Ejemplos(tx sdk.Tx) error {
 	_, err := Insertar(tx, dominio.DatosElemento{Nombre: "Elemento de ejemplo"})
 	return err

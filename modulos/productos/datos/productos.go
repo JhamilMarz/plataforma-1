@@ -63,7 +63,7 @@ func traducir(err error) error {
 	return err
 }
 
-// Ejemplos crea datos ficticios para desarrollo y Demo.
+// Ejemplos crea datos ficticios para desarrollo y pruebas.
 func Ejemplos(tx sdk.Tx) error {
 	for _, d := range []dominio.DatosProducto{
 		{SKU: "CAF-250", Nombre: "Café molido 250 g", Precio: "38.50"},
