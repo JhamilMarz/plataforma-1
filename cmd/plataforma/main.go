@@ -25,6 +25,7 @@ const uso = `uso: plataforma <comando>
   super-admin <correo>  invita a un super admin
   empresa <dirección> <nombre> <correo> [módulos...]
                         crea una empresa e invita a quien la administrará
+  probar-archivos       comprueba el almacén de archivos en la nube (docs/archivos.md)
   traer-cuentas         copia a Keycloak las cuentas de Rauthy (docs/despliegue.md)`
 
 func main() {
@@ -54,6 +55,15 @@ func ejecutar(ctx context.Context, args []string) error {
 				return err
 			}
 			fmt.Println("Invitación enviada. Vence en 7 días.")
+			return nil
+		})
+	case args[0] == "probar-archivos" && len(args) == 1:
+		return conPlataforma(ctx, cfg, func(p *plataforma.Plataforma) error {
+			usado, err := p.ProbarArchivos(ctx)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("El almacén funciona: se guardó, leyó y borró un archivo de prueba. Ocupado: %d MB.\n", usado>>20)
 			return nil
 		})
 	case args[0] == "traer-cuentas" && len(args) == 1:

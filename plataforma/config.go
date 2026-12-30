@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"plataforma/plataforma/correo"
+	"plataforma/sdk/anfitrion"
 )
 
 // Config sale de las variables de entorno. Están explicadas en .env.example.
@@ -19,12 +20,13 @@ type Config struct {
 	Entorno               string
 	MigradorURL, AppURL   string
 	Direccion, Web        string
-	Archivos              string // carpeta de lo que suben los módulos
-	ArchivosMaximo        int64  // en bytes, entre todas las empresas
-	URLPublica            string // la que ve el navegador, sin / final
-	Identidad             string // rauthy o keycloak
-	IdentidadURL          string // la que ve el navegador
-	IdentidadURLInterna   string // la que usa el backend
+	Archivos              string                 // carpeta de lo que suben los módulos
+	ArchivosMaximo        int64                  // en bytes, entre todas las empresas
+	Nube                  anfitrion.OpcionesNube // vacía: los archivos quedan en la carpeta
+	URLPublica            string                 // la que ve el navegador, sin / final
+	Identidad             string                 // rauthy o keycloak
+	IdentidadURL          string                 // la que ve el navegador
+	IdentidadURLInterna   string                 // la que usa el backend
 	WebClave              string
 	CuentasClave          string
 	ClaveSesiones         []byte
@@ -76,6 +78,11 @@ func LeerConfig() (Config, error) {
 		errs = append(errs, errors.New("ARCHIVOS_MAXIMO_GB debe ser un número entero, desde 1"))
 	}
 	c.ArchivosMaximo = int64(gb) << 30
+	c.Nube = anfitrion.OpcionesNube{URL: os.Getenv("ARCHIVOS_S3_URL"), Region: os.Getenv("ARCHIVOS_S3_REGION"),
+		ID: os.Getenv("ARCHIVOS_S3_ACCESS_KEY_ID"), Clave: os.Getenv("ARCHIVOS_S3_SECRET_ACCESS_KEY"), Carpeta: c.Archivos, Maximo: c.ArchivosMaximo}
+	if err := c.Nube.Revisar(); err != nil {
+		errs = append(errs, err)
+	}
 	if c.ClaveSesiones, err = base64.StdEncoding.DecodeString(exigir("CLAVE_SESIONES")); err != nil || len(c.ClaveSesiones) != 32 {
 		errs = append(errs, errors.New("CLAVE_SESIONES debe tener 32 bytes en base64: openssl rand -base64 32"))
 	}
@@ -95,6 +102,9 @@ func LeerConfig() (Config, error) {
 func (c Config) revisarProduccion() (errs []error) {
 	if !strings.HasPrefix(c.URLPublica, "https://") || !strings.HasPrefix(c.IdentidadURL, "https://") {
 		errs = append(errs, errors.New("en producción, PLATAFORMA_URL e IDENTIDAD_URL deben usar https"))
+	}
+	if c.Nube.Activa() && !strings.HasPrefix(c.Nube.URL, "https://") {
+		errs = append(errs, errors.New("en producción, ARCHIVOS_S3_URL debe usar https"))
 	}
 	if c.Correo.Usuario == "" || c.Correo.Clave == "" {
 		errs = append(errs, errors.New("en producción, SMTP_USUARIO y SMTP_CLAVE son obligatorias"))

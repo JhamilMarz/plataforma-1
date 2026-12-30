@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"strings"
-	"sync"
 	"time"
 
 	"plataforma/sdk"
@@ -19,25 +18,10 @@ import (
 type Disco struct {
 	raiz   *os.Root // no deja salir de la carpeta
 	maximo int64
-	mu     sync.Mutex
-	usado  int64
-	por    map[string]int64 // lo mismo, por empresa
-}
-
-// sumar anota un cambio de tamaño y devuelve el total.
-func (d *Disco) sumar(clave string, n int64) int64 {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	empresa, _, _ := strings.Cut(clave, "/")
-	d.usado += n
-	d.por[empresa] += n
-	return d.usado
+	cuenta
 }
 
 const parcial = ".parcial"
-
-// ErrSinEspacio indica que se llegó al tope.
-var ErrSinEspacio error = &sdk.Error{Estado: 507, Codigo: "sin_espacio", Mensaje: "No queda espacio para más archivos. Borra alguno o pide que amplíen el límite."}
 
 // NuevoDisco abre la carpeta, o la crea, y suma lo que ya ocupa.
 func NuevoDisco(carpeta string, maximo int64) (*Disco, error) {
@@ -48,7 +32,7 @@ func NuevoDisco(carpeta string, maximo int64) (*Disco, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Disco{raiz: raiz, maximo: maximo, por: map[string]int64{}}
+	d := &Disco{raiz: raiz, maximo: maximo}
 	return d, fs.WalkDir(raiz.FS(), ".", func(p string, e fs.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
 			return err
@@ -67,20 +51,6 @@ func NuevoDisco(carpeta string, maximo int64) (*Disco, error) {
 		d.sumar(p, i.Size())
 		return nil
 	})
-}
-
-// Total es cuánto ocupan los archivos de todas las empresas, en bytes.
-func (d *Disco) Total() int64 {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.usado
-}
-
-// Usado es cuánto ocupan los de una empresa.
-func (d *Disco) Usado(empresa string) int64 {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.por[empresa]
 }
 
 // Guardar escribe con otro nombre y lo cambia al terminar, para que nunca se

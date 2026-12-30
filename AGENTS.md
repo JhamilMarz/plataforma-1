@@ -29,6 +29,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `web/marco/` | Menú lateral, barra superior y navegación |
 | `infra/produccion/` | Despliegue en un servidor. Guía en `docs/despliegue.md` |
 | `web/estilos/tokens.css` | Colores, espacios y tipografía de todo el sistema |
+| `sdk/anfitrion/nube.go`, `disco.go` | Dónde se guardan los archivos: Cloudflare R2 o el servidor. Guía en `docs/archivos.md` |
 | `docs/decisiones/` | Por qué se eligió cada cosa |
 
 ## Comandos

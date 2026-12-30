@@ -6,7 +6,7 @@ Fecha: 2026-12-30. Los pidió el módulo de música.
 - **Los archivos van en una carpeta del servidor, no en PostgreSQL.** Unos GB de
   música en la base harían enormes sus respaldos y gastarían su poca memoria.
 - **El módulo no conoce la carpeta.** Usa `c.RecibirArchivo` y `c.EnviarArchivo`.
-  Pasar a un servicio compatible con S3 es escribir otro `sdk.Almacen`.
+  También pueden ir a Cloudflare R2, sin cambiar el módulo. Ver la decisión 13.
 - **La clave es `empresa/módulo/archivo` y la arma el SDK**, así que un módulo no
   puede nombrar archivos de otra empresa.
 - **Hay un tope total** (`ARCHIVOS_MAXIMO_GB`). Un disco lleno detendría la base.

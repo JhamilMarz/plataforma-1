@@ -49,8 +49,19 @@ func guarda() falso {
 	}}
 }
 
-func TestArchivos(t *testing.T) {
-	e := Preparar(t, guarda())
+// enLosDos prueba lo mismo con los archivos en el disco y en la nube.
+func enLosDos(t *testing.T, f func(*testing.T, *Entorno)) {
+	t.Run("disco", func(t *testing.T) { f(t, Preparar(t, guarda())) })
+	t.Run("nube", func(t *testing.T) {
+		e := Preparar(t, guarda())
+		e.montar(nuevaNube(t, nuevoDeposito(t), 1<<30))
+		f(t, e)
+	})
+}
+
+func TestArchivos(t *testing.T) { enLosDos(t, probarArchivos) }
+
+func probarArchivos(t *testing.T, e *Entorno) {
 	a, b := e.ClienteTotal(EmpresaA), e.ClienteTotal(EmpresaB)
 	x := JSON[sdk.Archivo](a.Pedir("POST", "/", []byte("hola")).Exigir(201))
 	if x.Tamano != 4 || len(x.Huella) != 64 || e.EspacioUsado() != 4 {
@@ -90,8 +101,9 @@ func TestArchivos(t *testing.T) {
 	}
 }
 
-func TestArchivoPorPartesYSubidaCortada(t *testing.T) {
-	e := Preparar(t, guarda())
+func TestArchivoPorPartesYSubidaCortada(t *testing.T) { enLosDos(t, probarPartes) }
+
+func probarPartes(t *testing.T, e *Entorno) {
 	a := e.ClienteTotal(EmpresaA)
 	x := JSON[sdk.Archivo](a.Pedir("POST", "/", []byte("0123456789")).Exigir(201))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

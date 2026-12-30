@@ -81,10 +81,10 @@ El respaldo incluye `.env`. Ensáyalo al menos una vez.
 ### Archivos subidos
 En 10 GB de disco caben 3 GB de archivos, unas 300 canciones de 4 minutos a 320
 kbps. No subas ese límite sin más disco: el sistema, las imágenes y la memoria de
-intercambio ya ocupan más de 4 GB. Para crecer, usa un servidor con más disco o
-un disco adicional del proveedor.
+intercambio ya ocupan más de 4 GB. Para crecer, guarda los archivos en Cloudflare R2, con los
+pasos de [archivos.md](archivos.md), o usa un servidor con más disco.
 
-La música y lo demás que suben los módulos **no va en el respaldo diario**, porque
+Si se guardan en el servidor, la música y lo demás que suben los módulos **no va en el respaldo diario**, porque
 llenaría el disco. `ARCHIVOS_MAXIMO_GB`, en `.env`, limita cuánto ocupa. Copia la
 carpeta de vez en cuando, y guarda siempre tus archivos originales:
 ```sh
