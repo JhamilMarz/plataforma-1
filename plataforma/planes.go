@@ -90,7 +90,7 @@ type medida struct {
 type uso []medida
 
 func (p *Plataforma) usoDe(tenant string, personas, registros, movimientos int64, l limites) uso {
-	mb := (p.disco.Usado(tenant) + 1<<20 - 1) >> 20
+	mb := (p.archivos.Usado(tenant) + 1<<20 - 1) >> 20
 	return uso{{"personas", personas, l.Personas}, {"registros", registros, l.Registros},
 		{"movimientos", movimientos, l.Movimientos}, {"espacio_mb", mb, l.EspacioMB}}
 }

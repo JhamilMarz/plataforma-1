@@ -8,7 +8,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | Carpeta | Qué contiene |
 |---|---|
 | `sdk/` | Contrato: lo único que un módulo puede importar. Guía en `sdk/CONTRATO.md` |
-| `sdk/anfitrion/` | Controles de acceso, migraciones y traslado de empresas |
+| `sdk/anfitrion/` | Controles de acceso, migraciones, traslado de empresas y dónde se guardan los archivos (`docs/archivos.md`) |
 | `sdk/devkit/` | Identidad simulada para el modo aislado |
 | `sdk/conformidad/` | Pruebas que todo módulo debe pasar |
 | `modulos/_plantilla/` | Punto de partida de un módulo |

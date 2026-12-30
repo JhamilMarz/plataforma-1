@@ -38,7 +38,7 @@ type Entorno struct {
 	mod      sdk.Modulo
 	man      sdk.Manifiesto
 	servidor *anfitrion.Servidor
-	disco    *anfitrion.Disco
+	archivos almacen
 	bd       *pgxpool.Pool // como la aplicación
 	dueno    *pgxpool.Pool // como el migrador, que no está sujeto a RLS
 }
@@ -57,13 +57,24 @@ func Preparar(t testing.TB, m sdk.Modulo) *Entorno {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.disco = disco
-	e.servidor, err = anfitrion.Nuevo(t.Context(), e.bd, identidadFija{}, anfitrion.Opciones{Archivos: disco,
-		Fallos: anfitrion.Fallos{Detallado: true, Log: slog.New(slog.NewTextHandler(t.Output(), nil))}}, m)
-	if err != nil {
-		t.Fatal(err)
-	}
+	e.montar(disco)
 	return e
+}
+
+type almacen interface {
+	sdk.Almacen
+	Total() int64
+}
+
+func (e *Entorno) montar(a almacen) {
+	e.t.Helper()
+	var err error
+	e.archivos = a
+	e.servidor, err = anfitrion.Nuevo(e.t.Context(), e.bd, identidadFija{}, anfitrion.Opciones{Archivos: a,
+		Fallos: anfitrion.Fallos{Detallado: true, Log: slog.New(slog.NewTextHandler(e.t.Output(), nil))}}, e.mod)
+	if err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 func crearBase(t testing.TB, m sdk.Modulo) (dueno, app *pgxpool.Pool) {
@@ -248,7 +259,7 @@ func (c Cliente) pedir(metodo, ruta string, cuerpo any) Respuesta {
 
 // EspacioUsado es cuánto ocupan los archivos guardados, para comprobar que no
 // queda ninguno suelto.
-func (e *Entorno) EspacioUsado() int64 { return e.disco.Total() }
+func (e *Entorno) EspacioUsado() int64 { return e.archivos.Total() }
 
 // Exigir detiene la prueba si el estado no es el esperado.
 func (r Respuesta) Exigir(estado int) Respuesta {

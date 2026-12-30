@@ -59,6 +59,10 @@ func (s Fallos) Registrar(r *http.Request, err error) {
 	if errors.As(err, &pg) {
 		attrs = append(attrs, "sqlstate", pg.Code, "tabla", pg.TableName, "restriccion", pg.ConstraintName)
 	}
+	var nube *ErrNube
+	if errors.As(err, &nube) { // no lleva datos de personas ni claves
+		attrs = append(attrs, "almacen", nube.Error())
+	}
 	if s.Detallado {
 		attrs = append(attrs, "error", err.Error())
 	}

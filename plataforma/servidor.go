@@ -51,7 +51,7 @@ type Plataforma struct {
 	http        *http.Client
 	modulos     *anfitrion.Servidor
 	manifiestos []sdk.Manifiesto
-	disco       *anfitrion.Disco
+	archivos    sdk.Almacen
 	// Correos por empresa, para que nadie use la plataforma para hacer spam.
 	limiteCorreos *limite
 	// Registros de empresas, que también envían correos.
@@ -67,19 +67,38 @@ func Nueva(ctx context.Context, c Config, bd *pgxpool.Pool, log *slog.Logger, mo
 		cuentas: c.cuentas(), http: clienteHTTP(), limiteCorreos: nuevoLimite(50, time.Hour),
 		registrosIP: nuevoLimite(30, time.Hour), registrosCorreo: nuevoLimite(3, time.Hour), registrosTotal: nuevoLimite(200, 24*time.Hour), pausaRegistro: 2 * time.Second,
 		memoria: nuevaMemoria(duraMemoria)}
-	disco, err := anfitrion.NuevoDisco(c.Archivos, c.ArchivosMaximo)
-	if err != nil {
+	var err error
+	if p.archivos, err = c.almacen(ctx, log); err != nil {
 		return nil, err
 	}
-	if p.modulos, err = anfitrion.Nuevo(ctx, bd, p, anfitrion.Opciones{Fallos: p.fallos, Archivos: disco}, modulos...); err != nil {
+	if p.modulos, err = anfitrion.Nuevo(ctx, bd, p, anfitrion.Opciones{Fallos: p.fallos, Archivos: p.archivos}, modulos...); err != nil {
 		return nil, err
 	}
-	p.manifiestos, p.disco = p.modulos.Manifiestos(), disco
+	p.manifiestos = p.modulos.Manifiestos()
 	if p.ingreso, err = p.conectar(ctx); err != nil {
 		return nil, err
 	}
 	p.manejador = p.rutas()
 	return p, nil
+}
+
+// almacen elige dónde quedan los archivos: en la nube, si está configurada, o en
+// este servidor.
+func (c Config) almacen(ctx context.Context, log *slog.Logger) (sdk.Almacen, error) {
+	if c.Nube.Activa() {
+		return anfitrion.NuevaNube(ctx, c.Nube, log)
+	}
+	return anfitrion.NuevoDisco(c.Archivos, c.ArchivosMaximo)
+}
+
+// ProbarArchivos comprueba que se puede guardar, leer y borrar en la nube, y
+// devuelve cuánto ocupa lo que ya hay.
+func (p *Plataforma) ProbarArchivos(ctx context.Context) (int64, error) {
+	n, ok := p.archivos.(*anfitrion.Nube)
+	if !ok {
+		return 0, errors.New("los archivos se guardan en este servidor: faltan las variables ARCHIVOS_S3_ (docs/archivos.md)")
+	}
+	return n.Probar(ctx)
 }
 
 func (p *Plataforma) ServeHTTP(w http.ResponseWriter, r *http.Request) { p.manejador.ServeHTTP(w, r) }
