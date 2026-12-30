@@ -6,7 +6,8 @@ Fecha: 2026-12-26
 - **Empresas, equipos y roles viven en la plataforma,** no en Keycloak. Así hay
   una sola lista y un módulo no depende del proveedor de identidad.
 - **Los permisos se leen de la base en cada petición.** Quitar un acceso tiene
-  efecto inmediato, a cambio de una consulta más.
+  efecto inmediato, a cambio de una consulta más. _Desde el 2026-12-30 se
+  recuerdan unos minutos: ver la decisión 9._
 - **Cada empresa tiene un rol Administrador,** con todos los permisos de sus
   módulos activos. No se modifica, y siempre debe quedar alguien con él.
 - **Al activar un módulo se crean sus roles sugeridos** en la empresa. Desde ahí

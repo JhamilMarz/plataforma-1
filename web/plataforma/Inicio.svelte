@@ -12,8 +12,8 @@
 <main>
   <h1>Hola, {yo.nombre}</h1>
   {#if yo.super_admin === 'falta_codigo'}
-    <Aviso>Para administrar la plataforma, entra con tu contraseña y tu código de verificación.</Aviso>
-    <div><Boton tono="principal" href="/auth/entrar?metodo=codigo">Entrar con código</Boton></div>
+    <Aviso>Para administrar la plataforma, entra con tu segundo factor: tu passkey o tu código de verificación.</Aviso>
+    <div><Boton tono="principal" href="/auth/entrar?metodo=codigo">Entrar de nuevo</Boton></div>
   {/if}
   {#if yo.super_admin === 'activo'}
     <div><Boton tono="principal" href="/admin">Administrar la plataforma</Boton></div>

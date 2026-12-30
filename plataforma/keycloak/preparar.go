@@ -23,8 +23,6 @@ type Ajustes struct {
 	WebClave, CuentasClave string
 	URLPublica             string // de la plataforma
 	Correo                 Correo
-	GoogleID, GoogleClave  string         // vacíos si Google no está configurado
-	Proveedor              map[string]any // si no es nil, reemplaza a Google. Lo usan las pruebas
 }
 
 // Correo es el servidor SMTP que usa Keycloak.
@@ -61,7 +59,7 @@ func Preparar(ctx context.Context, a Ajustes) error {
 		nombre string
 		f      func(context.Context, api) error
 	}{
-		{"ajustes", a.realm}, {"perfil", perfil}, {"ingreso", ingreso}, {"google", a.google},
+		{"ajustes", a.realm}, {"perfil", perfil}, {"ingreso", ingreso},
 		{"clientes", a.clientes}, {"consolas", cerrarConsolas},
 	} {
 		if err := paso.f(ctx, k); err != nil {
@@ -152,62 +150,6 @@ func ingreso(ctx context.Context, k api) error {
 		}
 	}
 	return nil
-}
-
-const flujoGoogle = "google-existente"
-
-// google permite entrar con Google solo a quien ya tiene cuenta. Enlazar por
-// correo es seguro porque nadie puede registrarse por su cuenta y Google
-// entrega el correo verificado.
-func (a Ajustes) google(ctx context.Context, k api) error {
-	var flujos []struct{ Alias string }
-	if _, err := k.pedir(ctx, "GET", "/authentication/flows", nil, &flujos); err != nil {
-		return err
-	}
-	if !slices.ContainsFunc(flujos, func(f struct{ Alias string }) bool { return f.Alias == flujoGoogle }) {
-		if _, err := k.pedir(ctx, "POST", "/authentication/flows", objeto{"alias": flujoGoogle, "providerId": "basic-flow",
-			"topLevel": true, "builtIn": false, "description": "Enlaza una cuenta existente"}, nil); err != nil {
-			return err
-		}
-	}
-	var es []ejecucion
-	camino := "/authentication/flows/" + flujoGoogle + "/executions"
-	if _, err := k.pedir(ctx, "GET", camino, nil, &es); err != nil {
-		return err
-	}
-	for _, p := range []string{"idp-detect-existing-broker-user", "idp-auto-link"} {
-		if slices.ContainsFunc(es, func(e ejecucion) bool { return e.ProviderID == p && e.Requirement == "REQUIRED" }) {
-			continue
-		}
-		id, err := k.pedir(ctx, "POST", camino+"/execution", objeto{"provider": p}, nil)
-		if err != nil {
-			return err
-		}
-		if _, err := k.pedir(ctx, "PUT", camino, objeto{"id": id, "requirement": "REQUIRED"}, nil); err != nil {
-			return err
-		}
-	}
-
-	idp := a.Proveedor
-	if idp == nil {
-		if a.GoogleID == "" {
-			_, err := k.pedir(ctx, "DELETE", "/identity-provider/instances/google", nil, nil)
-			if esEstado(err, http.StatusNotFound) {
-				return nil
-			}
-			return err
-		}
-		idp = objeto{"providerId": "google", "config": objeto{"clientId": a.GoogleID, "clientSecret": a.GoogleClave,
-			"defaultScope": "openid email profile", "syncMode": "IMPORT"}}
-	}
-	idp["alias"], idp["displayName"], idp["enabled"] = "google", "Google", true
-	idp["trustEmail"], idp["storeToken"] = true, false
-	idp["firstBrokerLoginFlowAlias"] = flujoGoogle
-	_, err := k.pedir(ctx, "PUT", "/identity-provider/instances/google", idp, nil)
-	if esEstado(err, http.StatusNotFound) {
-		_, err = k.pedir(ctx, "POST", "/identity-provider/instances", idp, nil)
-	}
-	return err
 }
 
 func (a Ajustes) clientes(ctx context.Context, k api) error {

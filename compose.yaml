@@ -1,4 +1,4 @@
-# Desarrollo y pruebas. Producción tendrá su propio archivo (etapa 5).
+# Desarrollo y pruebas. Producción usa infra/produccion/compose.yaml.
 name: plataforma
 
 services:
@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: ${BD_SUPERUSUARIO_CLAVE:?}
       BD_MIGRADOR_CLAVE: ${BD_MIGRADOR_CLAVE:?}
       BD_APP_CLAVE: ${BD_APP_CLAVE:?}
-      BD_KEYCLOAK_CLAVE: ${BD_KEYCLOAK_CLAVE:?}
+      BD_IDENTIDAD_CLAVE: ${BD_IDENTIDAD_CLAVE:?}
     ports: ["127.0.0.1:${BD_PUERTO:?}:5432"]
     volumes:
       - bd:/var/lib/postgresql
@@ -21,20 +21,48 @@ services:
       timeout: 3s
       retries: 60
 
-  # Cuentas y contraseñas. Escucha dentro y fuera en el mismo puerto.
+  # Cuentas y contraseñas. Su configuración está en infra/rauthy. La imagen no
+  # trae con qué comprobar su estado: `preparar` espera a que responda.
+  rauthy:
+    image: ghcr.io/sebadob/rauthy:0.38.5
+    depends_on: { bd: { condition: service_healthy } }
+    environment:
+      PUB_URL: localhost:${RAUTHY_PUERTO:?}
+      LISTEN_PORT_HTTP: ${RAUTHY_PUERTO:?}
+      RP_ID: localhost
+      RP_ORIGIN: http://localhost:${RAUTHY_PUERTO:?}
+      PG_PASSWORD: ${BD_IDENTIDAD_CLAVE:?}
+      ENC_KEYS: plataforma/${CLAVE_CUENTAS:?}
+      ENC_KEY_ACTIVE: plataforma
+      HQL_SECRET_RAFT: ${RAUTHY_CLAVE_INTERNA:?}
+      HQL_SECRET_API: ${RAUTHY_CLAVE_INTERNA:?}
+      SMTP_URL: correo
+      SMTP_PORT: "1025"
+      SMTP_TLS_MODE: danger-insecure
+      SMTP_FROM: ${SMTP_REMITENTE:?}
+      EVENT_EMAIL: ${SMTP_REMITENTE:?}
+      DISABLE_REFRESH_TOKEN_NBF: ${RAUTHY_RENOVAR_ANTES:-false}
+    ports: ["127.0.0.1:${RAUTHY_PUERTO:?}:${RAUTHY_PUERTO:?}"]
+    volumes: ["./infra/rauthy/config.toml:/app/config.toml:ro"]
+    configs:
+      - { source: clientes, target: /arranque/clients.json }
+      - { source: claves, target: /arranque/api_keys.json }
+
+  # La alternativa a Rauthy, con IDENTIDAD=keycloak.
   keycloak:
+    profiles: [keycloak]
     image: keycloak/keycloak:26.8.4
     command: start-dev
     depends_on: { bd: { condition: service_healthy } }
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_CLAVE:?}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${IDENTIDAD_ADMIN_CLAVE:?}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://bd:5432/keycloak
       KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD: ${BD_KEYCLOAK_CLAVE:?}
+      KC_DB_PASSWORD: ${BD_IDENTIDAD_CLAVE:?}
       KC_HTTP_PORT: ${KEYCLOAK_PUERTO:?}
-      KC_HOSTNAME: ${KEYCLOAK_URL:?}
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_PUERTO:?}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
     ports: ["127.0.0.1:${KEYCLOAK_PUERTO:?}:${KEYCLOAK_PUERTO:?}"]
@@ -69,11 +97,11 @@ services:
       PLATAFORMA_DIRECCION: 0.0.0.0:8080
       PLATAFORMA_WEB: /web
       PLATAFORMA_URL: http://localhost:8080
-      KEYCLOAK_URL: ${KEYCLOAK_URL:?}
-      KEYCLOAK_URL_INTERNA: http://keycloak:${KEYCLOAK_PUERTO:?}
-      KEYCLOAK_WEB_CLAVE: ${KEYCLOAK_WEB_CLAVE:?}
-      KEYCLOAK_CUENTAS_CLAVE: ${KEYCLOAK_CUENTAS_CLAVE:?}
-      KEYCLOAK_SMTP_SERVIDOR: ${KEYCLOAK_SMTP_SERVIDOR:?}
+      IDENTIDAD: rauthy
+      IDENTIDAD_URL: http://localhost:${RAUTHY_PUERTO:?}
+      IDENTIDAD_URL_INTERNA: http://rauthy:${RAUTHY_PUERTO:?}
+      IDENTIDAD_WEB_CLAVE: ${IDENTIDAD_WEB_CLAVE:?}
+      IDENTIDAD_CUENTAS_CLAVE: ${IDENTIDAD_CUENTAS_CLAVE:?}
       CLAVE_SESIONES: ${CLAVE_SESIONES:?}
       SMTP_SERVIDOR: correo:1025
       SMTP_REMITENTE: ${SMTP_REMITENTE:?}
@@ -89,12 +117,12 @@ services:
     command: [preparar]
     depends_on:
       bd: { condition: service_healthy }
-      keycloak: { condition: service_healthy }
+      rauthy: { condition: service_started }
       correo: { condition: service_started }
     environment:
       <<: *entorno
       BD_MIGRADOR_URL: postgres://plataforma_migrador:${BD_MIGRADOR_CLAVE:?}@bd:5432/plataforma
-      KEYCLOAK_ADMIN_CLAVE: ${KEYCLOAK_ADMIN_CLAVE:?}
+      IDENTIDAD_ADMIN_CLAVE: ${IDENTIDAD_ADMIN_CLAVE:?}
     ports: []
 
   # Un módulo solo, sin instalar Go ni Node:
@@ -117,6 +145,24 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+
+# Rauthy lee estos archivos al arrancar.
+configs:
+  clientes:
+    content: |
+      [{"id": "plataforma-web", "name": "Plataforma", "enabled": true,
+        "secret": {"Plain": "${IDENTIDAD_WEB_CLAVE:?}"},
+        "redirect_uris": ["${PLATAFORMA_URL:?}/auth/retorno", "http://localhost:8080/auth/retorno"],
+        "flows_enabled": ["authorization_code", "refresh_token"], "challenges": ["S256"],
+        "scopes": ["openid"], "default_scopes": ["openid"],
+        "access_token_alg": "EdDSA", "id_token_alg": "RS256",
+        "auth_code_lifetime": 60, "access_token_lifetime": 300, "force_mfa": false}]
+  claves:
+    content: |
+      [{"name": "cuentas", "secret": {"Plain": "${IDENTIDAD_CUENTAS_CLAVE:?}"},
+        "access": [{"group": "Users", "access_rights": ["read", "create", "delete"]}]},
+       {"name": "preparar", "secret": {"Plain": "${IDENTIDAD_ADMIN_CLAVE:?}"},
+        "access": [{"group": "Secrets", "access_rights": ["update"]}, {"group": "Clients", "access_rights": ["update"]}]}]
 
 volumes:
   bd:

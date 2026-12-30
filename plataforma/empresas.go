@@ -24,14 +24,18 @@ const permisoEquipo = "plataforma.equipo"
 const rolAdministrador = "Administrador"
 
 // Resolver implementa anfitrion.Identidad: qué puede hacer quien hace la
-// petición en esa empresa. Se lee de la base en cada petición, así que quitar
-// un acceso tiene efecto inmediato.
+// petición en esa empresa. Lo recuerda unos minutos (ver memoria), sin demorar
+// el efecto de quitar un acceso.
 func (p *Plataforma) Resolver(r *http.Request, slug string) (anfitrion.Acceso, error) {
 	s, err := p.sesionDe(r)
 	if err != nil {
 		return anfitrion.Acceso{}, err
 	}
-	a := anfitrion.Acceso{Usuario: sdk.Usuario{ID: s.UsuarioID, Nombre: s.Nombre}, Modulos: map[string]bool{}, Permisos: map[string]bool{}}
+	a, ok, version := p.memoria.acceso(s.huella, slug)
+	if ok {
+		return a, nil
+	}
+	a = anfitrion.Acceso{Usuario: sdk.Usuario{ID: s.UsuarioID, Nombre: s.Nombre}, Modulos: map[string]bool{}, Permisos: map[string]bool{}}
 	var modulos, permisos []string
 	var administra bool
 	err = p.bd.QueryRow(r.Context(), `
@@ -60,6 +64,7 @@ func (p *Plataforma) Resolver(r *http.Request, slug string) (anfitrion.Acceso, e
 		a.Permisos[permisoEquipo] = true
 		p.todosLosPermisos(a)
 	}
+	p.memoria.guardarAcceso(s.huella, slug, a, version)
 	return a, nil
 }
 

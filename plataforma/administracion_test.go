@@ -5,13 +5,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"plataforma/modulos/productos"
 	"plataforma/sdk"
 )
 
-// superAdmin crea uno y lo deja dentro, con su código de verificación.
+// superAdmin crea uno y lo deja dentro, con su segundo factor.
 func (e *entorno) superAdmin() *navegador {
 	e.t.Helper()
 	correo := correoNuevo("super")
@@ -20,13 +19,9 @@ func (e *entorno) superAdmin() *navegador {
 	}
 	n := e.navegador()
 	n.api("POST", "/api/invitacion/aceptar", entradaAceptar{Codigo: e.codigoInvitacion(correo), Nombre: "Rosa", Metodo: "clave"}, 200, nil)
-	p := n.enlace(n.abrir(reEnlace.FindString(e.recibido(correo))), "action-token")
-	secreto := reSecreto.FindStringSubmatch(p.Cuerpo)[1]
-	p = n.enviar(p, "totp", totp(secreto, time.Now()), "userLabel", "teléfono")
-	n.enviar(p, "password-new", claveBuena, "password-confirm", claveBuena)
+	factor := e.crearSegundoFactor(n, correo)
 	n = e.navegador()
-	p = n.entrar(correo, claveBuena)
-	n.llega(n.enviar(p, "otp", totp(secreto, time.Now().Add(30*time.Second))), "/")
+	n.llega(factor(n, "/"), "/")
 	return n
 }
 

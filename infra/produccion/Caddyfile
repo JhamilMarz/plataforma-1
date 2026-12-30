@@ -1,0 +1,31 @@
+{
+	admin off
+}
+
+{$DOMINIO} {
+	encode zstd gzip
+	reverse_proxy plataforma:8080 {
+		lb_try_duration 15s # espera mientras se actualiza
+	}
+}
+
+# Solo las pantallas para entrar. La administración de las cuentas no se
+# publica: ni sus páginas ni las claves con que la plataforma la usa por dentro.
+cuentas.{$DOMINIO} {
+	header Strict-Transport-Security max-age=31536000
+	@administracion path /auth/v1/admin* /auth/v1/api_keys* /auth/v1/backup* /auth/v1/blacklist* /auth/v1/encryption* /auth/v1/events* /auth/v1/docs*
+	@clave header_regexp Authorization (?i)^\s*api-key
+	@ingreso path /auth/v1/* /realms/plataforma/* /resources/*
+	handle @administracion {
+		respond 404
+	}
+	handle @clave {
+		respond 404
+	}
+	handle @ingreso {
+		reverse_proxy identidad:8080 {
+			header_up Accept-Language es # el resto de la plataforma está en español
+		}
+	}
+	respond 404
+}

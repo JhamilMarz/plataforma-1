@@ -24,8 +24,8 @@
 {#if yo.super_admin !== 'activo'}
   <main>
     {#if yo.super_admin}
-      <Aviso>Para administrar la plataforma, entra con tu contraseña y tu código de verificación.</Aviso>
-      <p><Boton tono="principal" href="/auth/entrar?metodo=codigo&volver=/admin">Entrar con código</Boton></p>
+      <Aviso>Para administrar la plataforma, entra con tu segundo factor: tu passkey o tu código de verificación.</Aviso>
+      <p><Boton tono="principal" href="/auth/entrar?metodo=codigo&volver=/admin">Entrar de nuevo</Boton></p>
     {:else}
       <Aviso tipo="error">Esta página no existe.</Aviso>
     {/if}

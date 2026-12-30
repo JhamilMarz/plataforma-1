@@ -30,7 +30,7 @@ type pagina struct {
 
 func nuevoNavegador(t *testing.T, base string) *navegador {
 	jar, _ := cookiejar.New(nil)
-	return &navegador{t, base, &http.Client{Jar: jar}}
+	return &navegador{t, base, &http.Client{Jar: sinSecure{jar}}}
 }
 
 func (n *navegador) hacer(r *http.Request) pagina {

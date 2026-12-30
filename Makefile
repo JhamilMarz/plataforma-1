@@ -5,7 +5,7 @@ MODULOS := $(notdir $(patsubst %/modulo.yaml,%,$(filter-out modulos/_plantilla/%
 PRUEBAS := docker compose --env-file .env.test -p plataforma-pruebas
 GITLEAKS := zricethezav/gitleaks:v8.30.1
 
-.PHONY: ayuda dev plataforma catalogo super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker
+.PHONY: ayuda dev plataforma catalogo super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker despliegue
 
 ayuda: ## Muestra los comandos
 	@grep -hE '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
@@ -16,7 +16,7 @@ dev: exigir-mod .env node_modules/.listo ## Levanta un módulo solo, con recarga
 	go run ./modulos/$(MOD)/cmd/dev & MOD=$(MOD) npm run -s dev & wait -n
 
 plataforma: .env node_modules/.listo ## Levanta la plataforma con login en http://localhost:5173
-	@docker compose up -d --wait bd keycloak correo
+	@docker compose up -d --wait bd correo "$$(sed -n 's/^IDENTIDAD=//p' .env)"
 	@set -a; . ./.env; set +a; trap 'kill 0' EXIT; \
 	go build -o bin/plataforma ./cmd/plataforma && bin/plataforma preparar; \
 	bin/plataforma servir & npm run -s dev & wait -n
@@ -57,10 +57,11 @@ comun: bd-pruebas
 	@go vet ./...
 	@go test ./sdk/... | { grep -v 'no test files' || true; }
 
-# Incluye ingresos completos contra un Keycloak de prueba.
+# Ingresos completos contra los dos proveedores de identidad.
 plataforma-pruebas: node_modules/.listo
-	@$(PRUEBAS) up -d --wait bd keycloak correo 2>/dev/null || $(PRUEBAS) up -d --wait bd keycloak correo
+	@$(PRUEBAS) up -d --wait bd rauthy keycloak correo 2>/dev/null || $(PRUEBAS) up -d --wait bd rauthy keycloak correo
 	@go test ./plataforma/... ./cmd/... | { grep -v 'no test files' || true; }
+	@PROBAR_IDENTIDAD=keycloak go test ./plataforma
 	@npm run -s build -- --logLevel warn
 
 modulo-%:
@@ -89,6 +90,13 @@ bd-pruebas:
 
 secretos: ## Busca claves subidas por error en todo el historial
 	@docker run --rm -v "$(CURDIR):/repo:ro" $(GITLEAKS) git /repo --no-banner --redact
+
+despliegue: ## Revisa los archivos de producción, sin levantar nada
+	@for f in infra/produccion/*.sh; do bash -n $$f; done
+	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; cp -r infra "$$tmp/"; cd "$$tmp/infra/produccion"; rm -f .env; \
+	./crear-env.sh ejemplo.com >/dev/null; sed -i -E 's/^(SMTP_[A-Z]+)=$$/\1=x/' .env; docker compose config -q; \
+	docker run --rm -e DOMINIO=ejemplo.com -v "$$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
+	caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1
 
 docker: exigir-mod ## Construye la imagen de un módulo solo
 	docker build -f infra/modulo.Dockerfile --build-arg MOD=$(MOD) -t plataforma-modulo-$(MOD) .
