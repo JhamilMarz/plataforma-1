@@ -10,8 +10,8 @@ Se hace una vez por entorno. Necesitas una cuenta de Google.
 
    | Entorno | Dirección |
    |---|---|
-   | Desarrollo | `http://localhost:8081/realms/plataforma/broker/google/endpoint` |
-   | Producción | `<KEYCLOAK_URL>/realms/plataforma/broker/google/endpoint` |
+   | Desarrollo | `http://localhost:5173/auth/retorno` |
+   | Producción | `https://<tu dominio>/auth/retorno` |
 
 5. Copia el ID y el secreto en `GOOGLE_CLIENTE_ID` y `GOOGLE_CLIENTE_CLAVE`, en
    tu `.env`. No los pegues en un chat ni los subas al repositorio.

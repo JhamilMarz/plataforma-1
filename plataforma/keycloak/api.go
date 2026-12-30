@@ -104,10 +104,25 @@ func NuevasCuentas(urlKeycloak, clave, urlPublica string) *Cuentas {
 	return &Cuentas{api{h, urlKeycloak + "/admin/realms/" + Realm}, urlPublica}
 }
 
-// Asegurar devuelve el id de la cuenta con ese correo, y la crea si no
+// Invitar asegura la cuenta, exige el código de verificación al super admin y
+// envía el enlace para crear la contraseña. Devuelve el id de la cuenta.
+func (c *Cuentas) Invitar(ctx context.Context, correo, nombre string, superAdmin bool) (string, error) {
+	id, err := c.asegurar(ctx, correo, nombre)
+	if err != nil {
+		return "", err
+	}
+	if superAdmin {
+		if err := c.exigirDobleFactor(ctx, id); err != nil {
+			return "", err
+		}
+	}
+	return id, c.enviarCreacionDeClave(ctx, id, 30*time.Minute)
+}
+
+// asegurar devuelve el id de la cuenta con ese correo, y la crea si no
 // existe. El correo se da por verificado porque la persona abrió el enlace que
 // le llegó ahí.
-func (c *Cuentas) Asegurar(ctx context.Context, correo, nombre string) (string, error) {
+func (c *Cuentas) asegurar(ctx context.Context, correo, nombre string) (string, error) {
 	id, err := c.buscar(ctx, correo)
 	if err != nil || id != "" {
 		return id, err
@@ -129,9 +144,9 @@ func (c *Cuentas) buscar(ctx context.Context, correo string) (string, error) {
 	return us[0].ID, nil
 }
 
-// ExigirDobleFactor borra el código temporal anterior y obliga a configurar
+// exigirDobleFactor borra el código temporal anterior y obliga a configurar
 // uno nuevo en el próximo ingreso.
-func (c *Cuentas) ExigirDobleFactor(ctx context.Context, id string) error {
+func (c *Cuentas) exigirDobleFactor(ctx context.Context, id string) error {
 	var creds []struct{ ID, Type string }
 	if _, err := c.api.pedir(ctx, "GET", "/users/"+id+"/credentials", nil, &creds); err != nil {
 		return err
@@ -161,9 +176,9 @@ func (c *Cuentas) cambiar(ctx context.Context, id string, campos objeto) error {
 	return err
 }
 
-// EnviarCreacionDeClave pide a Keycloak que envíe el enlace para crear la
+// enviarCreacionDeClave pide a Keycloak que envíe el enlace para crear la
 // contraseña, que así nunca pasa por la plataforma.
-func (c *Cuentas) EnviarCreacionDeClave(ctx context.Context, id string, vence time.Duration) error {
+func (c *Cuentas) enviarCreacionDeClave(ctx context.Context, id string, vence time.Duration) error {
 	q := url.Values{"client_id": {ClienteWeb}, "redirect_uri": {c.urlPublica + "/auth/entrar"},
 		"lifespan": {fmt.Sprint(int(vence.Seconds()))}}
 	_, err := c.api.pedir(ctx, "PUT", "/users/"+id+"/execute-actions-email?"+q.Encode(), []string{"UPDATE_PASSWORD"}, nil)

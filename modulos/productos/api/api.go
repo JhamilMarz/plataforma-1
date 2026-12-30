@@ -11,6 +11,7 @@ import (
 func Rutas(r sdk.Router) {
 	r.Get("/", "productos.ver", listar)
 	r.Post("/", "productos.editar", crear)
+	r.Get("/total", "productos.ver", contar)
 	r.Get("/{id}", "productos.ver", obtener)
 	r.Put("/{id}", "productos.editar", actualizar)
 	r.Delete("/{id}", "productos.eliminar", eliminar)
@@ -27,6 +28,16 @@ func listar(c *sdk.Ctx) error {
 			return err
 		}
 		return c.JSON(200, sdk.NuevaPagina(ps, cur, func(p dominio.Producto) string { return p.ID }))
+	})
+}
+
+func contar(c *sdk.Ctx) error {
+	return c.Tx(func(tx sdk.Tx) error {
+		n, err := datos.Contar(tx, c.Consulta("q"))
+		if err != nil {
+			return err
+		}
+		return c.JSON(200, map[string]int{"total": n})
 	})
 }
 

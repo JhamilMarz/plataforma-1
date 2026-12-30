@@ -81,6 +81,8 @@ func TestCodigoDetectaDescuidos(t *testing.T) {
 		{"ui/A.svelte", `<script lang="ts">import { Boton } from '@plataforma/ui'; import x from './x'</script>`, ""},
 		{"ui/A.svelte", `<script>import x from '../../otro/ui/x'</script>`, "../../otro/ui/x"},
 		{"ui/A.svelte", `<script>import x from 'lodash'</script>`, "lodash"},
+		{"ui/x.test.ts", `import { test } from 'node:test'`, ""},
+		{"ui/x.ts", `import fs from 'node:fs'`, "node:fs"},
 		{"ui/A.svelte", `{@html texto}`, "{@html"},
 		{"ui/A.svelte", `<style>p { color: #ff0000 }</style>`, "#ff0000"},
 	} {

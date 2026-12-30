@@ -1,0 +1,195 @@
+# Producción: un solo servidor, en cualquier proveedor. Guía en docs/despliegue.md
+name: plataforma
+
+x-comun: &comun
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+services:
+  # Lo único que se publica en internet. Pide y renueva los certificados.
+  proxy:
+    <<: *comun
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: { DOMINIO: "${DOMINIO:?ejecuta ./crear-env.sh}" }
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificados:/data
+    networks: [publica]
+    read_only: true
+    tmpfs: [/config]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 96m
+
+  bd:
+    <<: *comun
+    image: postgres:18-alpine
+    # Ajustada para poca memoria.
+    command: >-
+      postgres -c shared_buffers=${BD_MEMORIA:-32MB} -c max_connections=60 -c work_mem=2MB
+      -c maintenance_work_mem=32MB -c max_wal_size=256MB -c io_method=sync -c jit=off
+    environment:
+      ENTORNO: produccion
+      POSTGRES_PASSWORD: ${BD_SUPERUSUARIO_CLAVE:?}
+      BD_MIGRADOR_CLAVE: ${BD_MIGRADOR_CLAVE:?}
+      BD_APP_CLAVE: ${BD_APP_CLAVE:?}
+      BD_IDENTIDAD_CLAVE: ${BD_IDENTIDAD_CLAVE:?}
+    volumes:
+      - bd:/var/lib/postgresql
+      - ../postgres:/docker-entrypoint-initdb.d:ro
+    networks: [datos]
+    shm_size: 64m
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres -d plataforma
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # Cuentas y contraseñas. COMPOSE_PROFILES en .env elige rauthy o keycloak, y
+  # los dos responden como `identidad`. La configuración está en ../rauthy.
+  rauthy:
+    <<: *comun
+    profiles: [rauthy]
+    image: ghcr.io/sebadob/rauthy:0.38.5
+    depends_on: { bd: { condition: service_healthy } }
+    environment:
+      PUB_URL: cuentas.${DOMINIO}
+      LISTEN_PORT_HTTP: "8080"
+      PROXY_MODE: "true" # el proxy pone el https
+      TRUSTED_PROXIES: |
+        172.16.0.0/12
+        192.168.0.0/16
+      RP_ID: cuentas.${DOMINIO}
+      RP_ORIGIN: https://cuentas.${DOMINIO}:443 # Rauthy exige el puerto
+      PG_PASSWORD: ${BD_IDENTIDAD_CLAVE:?}
+      ENC_KEYS: plataforma/${CLAVE_CUENTAS:?}
+      ENC_KEY_ACTIVE: plataforma
+      HQL_SECRET_RAFT: ${RAUTHY_CLAVE_INTERNA:?}
+      HQL_SECRET_API: ${RAUTHY_CLAVE_INTERNA:?}
+      SMTP_URL: ${SMTP_HOST:?completa el correo en .env}
+      SMTP_PORT: ${SMTP_PUERTO:?}
+      SMTP_TLS_MODE: starttls
+      SMTP_FROM: ${SMTP_REMITENTE:?completa el correo en .env}
+      SMTP_USERNAME: ${SMTP_USUARIO:?completa el correo en .env}
+      SMTP_PASSWORD: ${SMTP_CLAVE:?completa el correo en .env}
+      EVENT_EMAIL: ${SMTP_REMITENTE}
+      # Devuelve pronto la memoria que usa al revisar cada contraseña.
+      MALLOC_CONF: abort_conf:true,narenas:1,tcache_max:1024,dirty_decay_ms:1000,muzzy_decay_ms:1000
+    volumes: ["../rauthy/config.toml:/app/config.toml:ro"]
+    configs:
+      - { source: clientes, target: /arranque/clients.json }
+      - { source: claves, target: /arranque/api_keys.json }
+    networks: { publica: { aliases: [identidad] }, datos: { aliases: [identidad] } }
+    cap_drop: [ALL]
+    mem_limit: 160m
+
+  # Más completo y pesado: pide 1 GB. Cómo cambiar, en docs/despliegue.md
+  keycloak:
+    <<: *comun
+    profiles: [keycloak]
+    image: keycloak/keycloak:26.8.4
+    command: start
+    depends_on: { bd: { condition: service_healthy } }
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${IDENTIDAD_ADMIN_CLAVE:?}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://bd:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${BD_IDENTIDAD_CLAVE:?}
+      KC_DB_POOL_MAX_SIZE: "15"
+      KC_HOSTNAME: https://cuentas.${DOMINIO}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true" # el proxy pone el https
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_CACHE: local # una sola instancia
+    volumes: ["../keycloak/temas:/opt/keycloak/themes:ro"]
+    networks: { publica: { aliases: [identidad] }, datos: { aliases: [identidad] } }
+    cap_drop: [ALL]
+    mem_limit: ${KEYCLOAK_MEMORIA:-600m}
+    healthcheck:
+      # La imagen no trae curl.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  plataforma: &plataforma
+    <<: *comun
+    image: ${IMAGEN:?}
+    command: [servir]
+    depends_on: { preparar: { condition: service_completed_successfully } }
+    environment: &entorno
+      ENTORNO: produccion
+      GOMEMLIMIT: 100MiB
+      BD_APP_URL: postgres://plataforma_app:${BD_APP_CLAVE:?}@bd:5432/plataforma
+      PLATAFORMA_DIRECCION: 0.0.0.0:8080
+      PLATAFORMA_WEB: /web
+      ARCHIVOS_CARPETA: /archivos
+      ARCHIVOS_MAXIMO_GB: ${ARCHIVOS_MAXIMO_GB:-5}
+      PLATAFORMA_URL: https://${DOMINIO}
+      IDENTIDAD: ${COMPOSE_PROFILES:?}
+      IDENTIDAD_URL: https://cuentas.${DOMINIO}
+      IDENTIDAD_URL_INTERNA: http://identidad:8080
+      IDENTIDAD_WEB_CLAVE: ${IDENTIDAD_WEB_CLAVE:?}
+      IDENTIDAD_CUENTAS_CLAVE: ${IDENTIDAD_CUENTAS_CLAVE:?}
+      KEYCLOAK_SMTP_SERVIDOR: ${SMTP_HOST}:${SMTP_PUERTO}
+      CLAVE_SESIONES: ${CLAVE_SESIONES:?}
+      SMTP_SERVIDOR: ${SMTP_HOST:?completa el correo en .env}:${SMTP_PUERTO:?}
+      SMTP_REMITENTE: ${SMTP_REMITENTE:?completa el correo en .env}
+      SMTP_USUARIO: ${SMTP_USUARIO:?completa el correo en .env}
+      SMTP_CLAVE: ${SMTP_CLAVE:?completa el correo en .env}
+      GOOGLE_CLIENTE_ID: ${GOOGLE_CLIENTE_ID:-}
+      GOOGLE_CLIENTE_CLAVE: ${GOOGLE_CLIENTE_CLAVE:-}
+    volumes: ["archivos:/archivos"]
+    networks: [publica, datos]
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 128m
+
+  # Corre en cada despliegue y termina. Solo aquí llegan las claves de
+  # administración, no al servidor que atiende a internet.
+  preparar:
+    <<: *plataforma
+    command: [preparar]
+    restart: "no"
+    depends_on:
+      bd: { condition: service_healthy }
+      rauthy: { condition: service_started, required: false }
+      keycloak: { condition: service_healthy, required: false }
+    environment:
+      <<: *entorno
+      BD_MIGRADOR_URL: postgres://plataforma_migrador:${BD_MIGRADOR_CLAVE:?}@bd:5432/plataforma
+      IDENTIDAD_ADMIN_CLAVE: ${IDENTIDAD_ADMIN_CLAVE:?}
+      RAUTHY_BD_URL: postgres://rauthy:${BD_IDENTIDAD_CLAVE:?}@bd:5432/rauthy # solo para traer-cuentas
+    networks: [datos]
+
+networks:
+  publica:
+  datos: { internal: true } # sin salida ni entrada de internet
+
+# Rauthy lee estos archivos al arrancar.
+configs:
+  clientes:
+    content: |
+      [{"id": "plataforma-web", "name": "Plataforma", "enabled": true,
+        "secret": {"Plain": "${IDENTIDAD_WEB_CLAVE:?}"},
+        "redirect_uris": ["https://${DOMINIO}/auth/retorno"],
+        "flows_enabled": ["authorization_code", "refresh_token"], "challenges": ["S256"],
+        "scopes": ["openid"], "default_scopes": ["openid"],
+        "access_token_alg": "EdDSA", "id_token_alg": "RS256",
+        "auth_code_lifetime": 60, "access_token_lifetime": 900, "force_mfa": false}]
+  claves:
+    content: |
+      [{"name": "cuentas", "secret": {"Plain": "${IDENTIDAD_CUENTAS_CLAVE:?}"},
+        "access": [{"group": "Users", "access_rights": ["read", "create", "delete"]}]},
+       {"name": "preparar", "secret": {"Plain": "${IDENTIDAD_ADMIN_CLAVE:?}"},
+        "access": [{"group": "Secrets", "access_rights": ["update"]}, {"group": "Clients", "access_rights": ["update"]}]}]
+
+volumes:
+  bd:
+  archivos:
+  certificados:

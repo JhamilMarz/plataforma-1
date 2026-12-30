@@ -5,13 +5,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
+	"plataforma/modulos/musica"
 	"plataforma/modulos/productos"
 	"plataforma/sdk"
 )
 
-// superAdmin crea uno y lo deja dentro, con su código de verificación.
+// superAdmin crea uno y lo deja dentro, con su segundo factor.
 func (e *entorno) superAdmin() *navegador {
 	e.t.Helper()
 	correo := correoNuevo("super")
@@ -20,13 +20,9 @@ func (e *entorno) superAdmin() *navegador {
 	}
 	n := e.navegador()
 	n.api("POST", "/api/invitacion/aceptar", entradaAceptar{Codigo: e.codigoInvitacion(correo), Nombre: "Rosa", Metodo: "clave"}, 200, nil)
-	p := n.enlace(n.abrir(reEnlace.FindString(e.recibido(correo))), "action-token")
-	secreto := reSecreto.FindStringSubmatch(p.Cuerpo)[1]
-	p = n.enviar(p, "totp", totp(secreto, time.Now()), "userLabel", "teléfono")
-	n.enviar(p, "password-new", claveBuena, "password-confirm", claveBuena)
+	factor := e.crearSegundoFactor(n, correo)
 	n = e.navegador()
-	p = n.entrar(correo, claveBuena)
-	n.llega(n.enviar(p, "otp", totp(secreto, time.Now().Add(30*time.Second))), "/")
+	n.llega(factor(n, "/"), "/")
 	return n
 }
 
@@ -172,7 +168,7 @@ func TestSoporteTemporal(t *testing.T) {
 }
 
 func TestDemo(t *testing.T) {
-	e := montar(t, productos.Nuevo())
+	e := montar(t, productos.Nuevo(), musica.Nuevo())
 	n := e.navegador()
 	hay := func() bool {
 		var o map[string]bool
@@ -186,7 +182,7 @@ func TestDemo(t *testing.T) {
 
 	s := e.superAdmin()
 	ruta := "/api/admin/empresas/" + s.empresaAdmin("demo").ID
-	s.api("PUT", ruta, entradaEmpresa{"Demo", true, []string{"productos"}}, 204, nil)
+	s.api("PUT", ruta, entradaEmpresa{"Demo", true, []string{"musica", "productos"}}, 204, nil)
 	if !hay() {
 		t.Error("la demo no se encendió")
 	}
@@ -207,6 +203,15 @@ func TestDemo(t *testing.T) {
 		t.Error("la demo no tiene ejemplos")
 	}
 	n.api("POST", lista, map[string]string{"sku": "VISITA", "nombre": "De una visita", "precio": "1"}, 201, nil)
+
+	// Escucha la música de ejemplo, pero cualquiera entra a la demo: no sube nada.
+	var canciones struct{ Canciones []struct{ ID string } }
+	n.api("GET", "/api/t/demo/m/musica/", nil, 200, &canciones)
+	if len(canciones.Canciones) == 0 {
+		t.Fatal("la demo no tiene música")
+	}
+	n.api("GET", "/api/t/demo/m/musica/canciones/"+canciones.Canciones[0].ID+"/audio", nil, 200, nil)
+	n.api("POST", "/api/t/demo/m/musica/canciones", "archivo", 403, nil)
 
 	// No administra, no invita y no ve otras empresas.
 	otra, _ := e.empresa("andina")

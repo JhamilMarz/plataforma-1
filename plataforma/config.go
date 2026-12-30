@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"plataforma/plataforma/correo"
-	"plataforma/plataforma/keycloak"
 )
 
 // Config sale de las variables de entorno. Están explicadas en .env.example.
@@ -19,15 +19,19 @@ type Config struct {
 	Entorno               string
 	MigradorURL, AppURL   string
 	Direccion, Web        string
+	Archivos              string // carpeta de lo que suben los módulos
+	ArchivosMaximo        int64  // en bytes, entre todas las empresas
 	URLPublica            string // la que ve el navegador, sin / final
-	KeycloakURL           string // la que ve el navegador
-	KeycloakURLInterna    string // la que usa el backend
+	Identidad             string // rauthy o keycloak
+	IdentidadURL          string // la que ve el navegador
+	IdentidadURLInterna   string // la que usa el backend
 	WebClave              string
 	CuentasClave          string
 	ClaveSesiones         []byte
 	Correo                correo.Servidor
-	CorreoKeycloak        string // el mismo servidor, visto desde Keycloak
+	IdentidadSMTP         string // el mismo servidor de correo, visto desde Keycloak
 	GoogleID, GoogleClave string
+	GoogleEmisor          string // solo lo cambian las pruebas
 }
 
 // EsProduccion activa las exigencias de un servidor público.
@@ -52,15 +56,26 @@ func LeerConfig() (Config, error) {
 	}
 	c := Config{
 		Entorno: exigir("ENTORNO"), MigradorURL: os.Getenv("BD_MIGRADOR_URL"), AppURL: exigir("BD_APP_URL"),
-		Direccion: exigir("PLATAFORMA_DIRECCION"), Web: exigir("PLATAFORMA_WEB"), URLPublica: direccion("PLATAFORMA_URL"),
-		KeycloakURL: direccion("KEYCLOAK_URL"), KeycloakURLInterna: direccion("KEYCLOAK_URL_INTERNA"),
-		WebClave: exigir("KEYCLOAK_WEB_CLAVE"), CuentasClave: exigir("KEYCLOAK_CUENTAS_CLAVE"),
+		Direccion: exigir("PLATAFORMA_DIRECCION"), Web: exigir("PLATAFORMA_WEB"), Archivos: exigir("ARCHIVOS_CARPETA"), URLPublica: direccion("PLATAFORMA_URL"),
+		Identidad: exigir("IDENTIDAD"), IdentidadURL: direccion("IDENTIDAD_URL"), IdentidadURLInterna: direccion("IDENTIDAD_URL_INTERNA"),
+		WebClave: exigir("IDENTIDAD_WEB_CLAVE"), CuentasClave: exigir("IDENTIDAD_CUENTAS_CLAVE"),
 		Correo: correo.Servidor{Direccion: exigir("SMTP_SERVIDOR"), Usuario: os.Getenv("SMTP_USUARIO"),
 			Clave: os.Getenv("SMTP_CLAVE"), Remitente: exigir("SMTP_REMITENTE")},
-		CorreoKeycloak: exigir("KEYCLOAK_SMTP_SERVIDOR"),
-		GoogleID:       os.Getenv("GOOGLE_CLIENTE_ID"), GoogleClave: os.Getenv("GOOGLE_CLIENTE_CLAVE"),
+		GoogleEmisor: "https://accounts.google.com",
+		GoogleID:     os.Getenv("GOOGLE_CLIENTE_ID"), GoogleClave: os.Getenv("GOOGLE_CLIENTE_CLAVE"),
 	}
-	var err error
+	switch c.Identidad {
+	case "rauthy", "":
+	case "keycloak":
+		c.IdentidadSMTP = exigir("KEYCLOAK_SMTP_SERVIDOR")
+	default:
+		errs = append(errs, fmt.Errorf("IDENTIDAD=%s no existe: usa rauthy o keycloak", c.Identidad))
+	}
+	gb, err := strconv.Atoi(exigir("ARCHIVOS_MAXIMO_GB"))
+	if err != nil || gb < 1 {
+		errs = append(errs, errors.New("ARCHIVOS_MAXIMO_GB debe ser un número entero, desde 1"))
+	}
+	c.ArchivosMaximo = int64(gb) << 30
 	if c.ClaveSesiones, err = base64.StdEncoding.DecodeString(exigir("CLAVE_SESIONES")); err != nil || len(c.ClaveSesiones) != 32 {
 		errs = append(errs, errors.New("CLAVE_SESIONES debe tener 32 bytes en base64: openssl rand -base64 32"))
 	}
@@ -78,22 +93,16 @@ func LeerConfig() (Config, error) {
 }
 
 func (c Config) revisarProduccion() (errs []error) {
-	if !strings.HasPrefix(c.URLPublica, "https://") || !strings.HasPrefix(c.KeycloakURL, "https://") {
-		errs = append(errs, errors.New("en producción, PLATAFORMA_URL y KEYCLOAK_URL deben usar https"))
+	if !strings.HasPrefix(c.URLPublica, "https://") || !strings.HasPrefix(c.IdentidadURL, "https://") {
+		errs = append(errs, errors.New("en producción, PLATAFORMA_URL e IDENTIDAD_URL deben usar https"))
 	}
 	if c.Correo.Usuario == "" || c.Correo.Clave == "" {
 		errs = append(errs, errors.New("en producción, SMTP_USUARIO y SMTP_CLAVE son obligatorias"))
 	}
-	for _, v := range []string{c.MigradorURL, c.AppURL, c.WebClave, c.CuentasClave, string(c.ClaveSesiones), os.Getenv("KEYCLOAK_ADMIN_CLAVE")} {
+	for _, v := range []string{c.MigradorURL, c.AppURL, c.WebClave, c.CuentasClave, string(c.ClaveSesiones), os.Getenv("IDENTIDAD_ADMIN_CLAVE")} {
 		if strings.Contains(v, "solo_desarrollo") || strings.Contains(v, "solo_pruebas") {
 			return append(errs, errors.New("en producción no se pueden usar las claves de ejemplo"))
 		}
 	}
 	return errs
-}
-
-func (c Config) ajustesKeycloak(adminClave string) keycloak.Ajustes {
-	return keycloak.Ajustes{URL: c.KeycloakURLInterna, AdminClave: adminClave, WebClave: c.WebClave, CuentasClave: c.CuentasClave,
-		URLPublica: c.URLPublica, GoogleID: c.GoogleID, GoogleClave: c.GoogleClave,
-		Correo: keycloak.Correo{Servidor: c.CorreoKeycloak, Usuario: c.Correo.Usuario, Clave: c.Correo.Clave, Remitente: c.Correo.Remitente}}
 }

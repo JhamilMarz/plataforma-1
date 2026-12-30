@@ -38,6 +38,7 @@ type Entorno struct {
 	mod      sdk.Modulo
 	man      sdk.Manifiesto
 	servidor *anfitrion.Servidor
+	disco    *anfitrion.Disco
 	bd       *pgxpool.Pool // como la aplicación
 	dueno    *pgxpool.Pool // como el migrador, que no está sujeto a RLS
 }
@@ -52,8 +53,13 @@ func Preparar(t testing.TB, m sdk.Modulo) *Entorno {
 	}
 	e := &Entorno{t: t, mod: m, man: man}
 	e.dueno, e.bd = crearBase(t, m)
-	e.servidor, err = anfitrion.Nuevo(t.Context(), e.bd, identidadFija{}, anfitrion.Opciones{
-		Detallado: true, Log: slog.New(slog.NewTextHandler(t.Output(), nil))}, m)
+	disco, err := anfitrion.NuevoDisco(t.TempDir(), 1<<30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.disco = disco
+	e.servidor, err = anfitrion.Nuevo(t.Context(), e.bd, identidadFija{}, anfitrion.Opciones{Archivos: disco,
+		Fallos: anfitrion.Fallos{Detallado: true, Log: slog.New(slog.NewTextHandler(t.Output(), nil))}}, m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,6 +197,15 @@ func (e *Entorno) ClienteTotal(empresa sdk.Empresa) Cliente {
 	return e.Cliente(empresa, ps...)
 }
 
+// Como devuelve el mismo cliente, pero de otra persona de la empresa, para
+// probar lo que es propio de cada una. usuarioID es un UUID cualquiera.
+func (c Cliente) Como(usuarioID string) Cliente {
+	a := *c.acceso
+	a.Usuario = sdk.Usuario{ID: usuarioID, Nombre: "Otra persona"}
+	c.acceso = &a
+	return c
+}
+
 // Respuesta de una petición de prueba.
 type Respuesta struct {
 	t      testing.TB
@@ -198,7 +213,8 @@ type Respuesta struct {
 	Cuerpo []byte
 }
 
-// Pedir llama a una ruta del módulo. cuerpo se envía como JSON; nil es vacío.
+// Pedir llama a una ruta del módulo. cuerpo se envía como JSON; nil es vacío, y
+// []byte es un archivo, que se envía tal cual.
 func (c Cliente) Pedir(metodo, ruta string, cuerpo any) Respuesta {
 	c.e.t.Helper()
 	return c.pedir(metodo, "/m/"+c.e.man.ID+ruta, cuerpo)
@@ -207,7 +223,9 @@ func (c Cliente) Pedir(metodo, ruta string, cuerpo any) Respuesta {
 func (c Cliente) pedir(metodo, ruta string, cuerpo any) Respuesta {
 	c.e.t.Helper()
 	b := ""
-	if cuerpo != nil {
+	if archivo, ok := cuerpo.([]byte); ok {
+		b = string(archivo)
+	} else if cuerpo != nil {
 		j, err := json.Marshal(cuerpo)
 		if err != nil {
 			c.e.t.Fatal(err)
@@ -222,6 +240,10 @@ func (c Cliente) pedir(metodo, ruta string, cuerpo any) Respuesta {
 	c.e.servidor.ServeHTTP(w, r)
 	return Respuesta{c.e.t, w.Code, w.Body.Bytes()}
 }
+
+// EspacioUsado es cuánto ocupan los archivos guardados, para comprobar que no
+// queda ninguno suelto.
+func (e *Entorno) EspacioUsado() int64 { return e.disco.Usado() }
 
 // Exigir detiene la prueba si el estado no es el esperado.
 func (r Respuesta) Exigir(estado int) Respuesta {

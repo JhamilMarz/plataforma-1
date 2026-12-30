@@ -1,0 +1,4 @@
+# Falsos positivos ya revisados: valores ficticios de .env.test y .env.example,
+# «solo_pruebas…» y «solo_desarrollo…» en base64.
+730cfc5b444b3c0e3485881c092591f9f93bd268:.env.test:generic-api-key:25
+730cfc5b444b3c0e3485881c092591f9f93bd268:.env.example:generic-api-key:38

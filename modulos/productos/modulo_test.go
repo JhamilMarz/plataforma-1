@@ -97,6 +97,9 @@ func TestListaPaginadaYBusqueda(t *testing.T) {
 		if l := conformidad.JSON[sdk.Pagina[producto]](c.Pedir("GET", "/?q="+q, nil).Exigir(200)); len(l.Items) != n {
 			t.Errorf("búsqueda %q: %d resultados, se esperaban %d", q, len(l.Items), n)
 		}
+		if got := conformidad.JSON[map[string]int](c.Pedir("GET", "/total?q="+q, nil).Exigir(200))["total"]; got != n {
+			t.Errorf("total de %q: %d, se esperaba %d", q, got, n)
+		}
 	}
 	c.Pedir("GET", "/?limite=0", nil).Exigir(400)
 	c.Pedir("GET", "/?despues=x", nil).Exigir(400)

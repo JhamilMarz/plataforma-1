@@ -4,9 +4,9 @@ Base para varios negocios (consultorio, inventario, CRM...). Cada negocio es un
 módulo que se desarrolla y se prueba solo, sin login. Al integrarse recibe
 identidad, permisos y aislamiento por empresa.
 
-**Estado:** etapa 4 de 6. Hay login por invitación, empresas, roles, módulos por
-empresa, panel del super admin y Demo. Falta la puesta en producción, así que
-esto todavía no se debe publicar en internet.
+**Estado:** etapa 5 de 6. Hay login por invitación, empresas, roles, módulos por
+empresa, panel del super admin y Demo. Para publicarla en un servidor, sigue
+[estos pasos](docs/despliegue.md).
 
 ## Probarlo
 Solo con Docker:
@@ -48,7 +48,7 @@ Al cambiar código Go, reinicia `make dev`.
 |---|---|---|
 | Desarrollo | `.env`, copiado de `.env.example` | Ficticios, en tu máquina |
 | Pruebas | `.env.test` | Una base nueva por prueba, que se borra al terminar |
-| Producción | Llega en la etapa 5, solo en el servidor | Reales |
+| Producción | `infra/produccion/.env`, solo en el servidor | Reales |
 
 ## Crear un módulo
 Ejecuta `make nuevo MOD=dental`, describe el negocio en

@@ -6,16 +6,24 @@ import (
 	"plataforma/sdk"
 )
 
-const columnas = `id::text, sku, nombre, precio::text, creado_en`
+const (
+	columnas = `id::text, sku, nombre, precio::text, creado_en`
+	// coincide busca $1 en el nombre o el sku. Vacío los acepta todos.
+	coincide = `($1 = '' OR strpos(lower(nombre), lower($1)) > 0 OR strpos(lower(sku), lower($1)) > 0)`
+)
 
 // Listar devuelve los productos más nuevos primero. busca filtra por nombre
 // o sku; vacío los devuelve todos.
 func Listar(tx sdk.Tx, cur sdk.Cursor, busca string) ([]dominio.Producto, error) {
 	return sdk.Filas[dominio.Producto](tx, `
 		SELECT `+columnas+` FROM productos.producto
-		WHERE ($1::uuid IS NULL OR id < $1::uuid)
-		  AND ($2 = '' OR strpos(lower(nombre), lower($2)) > 0 OR strpos(lower(sku), lower($2)) > 0)
-		ORDER BY id DESC LIMIT $3`, cur.Despues, busca, cur.Limite+1)
+		WHERE `+coincide+` AND ($2::uuid IS NULL OR id < $2::uuid)
+		ORDER BY id DESC LIMIT $3`, busca, cur.Despues, cur.Limite+1)
+}
+
+// Contar dice cuántos productos hay con esa búsqueda.
+func Contar(tx sdk.Tx, busca string) (int, error) {
+	return sdk.Valor[int](tx, `SELECT count(*) FROM productos.producto WHERE `+coincide, busca)
 }
 
 // Obtener devuelve un producto.

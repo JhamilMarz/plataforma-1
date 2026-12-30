@@ -17,7 +17,11 @@ COPY modulos modulos
 ARG MOD
 RUN CGO_ENABLED=0 go build -trimpath -o /modulo "./modulos/$MOD/cmd/dev"
 
+# Con dueño propio: un volumen nuevo lo hereda, y así se puede escribir en él.
+RUN mkdir /archivos
+
 FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=go --chown=nonroot:nonroot /archivos /archivos
 COPY --from=go /modulo /modulo
 COPY --from=web /src/web/dist /web
 ENTRYPOINT ["/modulo"]

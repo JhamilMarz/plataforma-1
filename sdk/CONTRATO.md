@@ -102,7 +102,7 @@ func actualizar(c *sdk.Ctx) error {
 | `c.ParamID("id")`, `c.Param("x")` | Partes variables de la ruta |
 | `c.Consulta("q")` | Parámetro de la URL, `""` si falta |
 | `c.Cursor()` | Página pedida, para listas |
-| `c.JSON(estado, v)`, `c.Vacio()` | Responder. Una de las dos es obligatoria |
+| `c.JSON(estado, v)`, `c.Vacio()`, `c.EnviarArchivo` | Responder. Una es obligatoria |
 | `c.Contexto()` | Contexto que se cancela a los 15 segundos |
 
 ## Consultas
@@ -126,7 +126,8 @@ con `cur.Despues` y pide `cur.Limite+1` filas. Luego:
 return c.JSON(200, sdk.NuevaPagina(ps, cur, func(p dominio.Producto) string { return p.ID }))
 ```
 La respuesta es `{"items": [...], "siguiente": "<id>" | null}`. La URL acepta
-`?limite=` (1 a 100) y `?despues=`.
+`?limite=` (1 a 100) y `?despues=`. `crearLista` los maneja en la pantalla. Para
+mostrar el total, agrega una ruta `/total` como la de `modulos/productos`.
 
 ## Errores
 Todos responden `{"error": {"codigo", "mensaje", "campos"}}`. El mensaje se
@@ -142,6 +143,23 @@ muestra tal cual a la persona.
 
 `sdk.EsDuplicado(err, "producto_sku")` y `sdk.EsReferencia(err, "...")` reconocen
 la restricción que falló, para convertirla en un mensaje útil.
+
+## Archivos
+Se guardan fuera de la base, separados por empresa y módulo. En la tabla va solo
+su `ID`, en una columna `uuid`.
+```go
+a, err := c.RecibirArchivo(20 << 20)   // máximo en bytes; antes de c.Tx
+f, err := c.AbrirArchivo(a.ID)         // para comprobar su contenido. Ciérralo
+return c.EnviarArchivo(id, sdk.Envio{Tipo: "image/jpeg", Recordar: time.Hour})
+c.BorrarArchivo(id)                    // se borra al terminar sin error
+```
+- `RecibirArchivo` da `ID`, `Tamano` y `Huella` (SHA-256). Si el handler falla,
+  el archivo se borra solo. No carga el archivo en memoria.
+- Comprueba siempre el contenido: el nombre y la extensión no prueban nada. El
+  `Tipo` lo decide el módulo, y con datos sensibles no se usa `Recordar`.
+- `EnviarArchivo` acepta pedidos parciales, para adelantar audio y video.
+  `EnviarContenido` hace lo mismo con datos que ya tiene el módulo.
+- En la Demo nadie puede subir archivos. `Ejemplos` tampoco: usa `//go:embed`.
 
 ## Auditoría
 `tx.Auditar(accion, idObjeto, detalle)` en cada creación, cambio y borrado. El
@@ -159,7 +177,7 @@ export default {
 Cada pantalla es un componente de Svelte 5 que recibe `m`:
 ```svelte
 <script lang="ts">
-  import { Boton, comoError, type ContextoModulo, type Pagina } from '@plataforma/ui'
+  import { Tabla, crearLista, type ContextoModulo, type Pagina } from '@plataforma/ui'
   import type { Producto } from './tipos.gen.ts'
   let { m }: { m: ContextoModulo } = $props()
 </script>
@@ -168,16 +186,24 @@ Cada pantalla es un componente de Svelte 5 que recibe `m`:
 | En `m` | Para qué |
 |---|---|
 | `m.api.get<T>(ruta, consulta?)`, `post`, `put`, `delete` | Llamar a la API del módulo |
+| `m.api.subir<T>(ruta, archivo, alAvanzar?)` | Enviar un archivo por `POST` |
+| `m.api.url(ruta)` | Dirección para el `src` de una imagen o un audio |
 | `m.puede('productos.editar')` | Ocultar lo que la persona no puede usar |
 | `m.ir('/')`, `m.enlace('/nuevo')` | Navegar, o armar un `href` |
 | `m.params.id` | Parte variable de la ruta |
 | `m.empresa`, `m.usuario` | Quién y dónde |
 
-Componentes de `@plataforma/ui`:
-- `<Boton tono="principal|secundario|peligro">`, con `onclick` o `href`.
-- `<Campo etiqueta="Nombre" bind:valor={x} error={...} ayuda="..." />`.
-- `<Aviso tipo="info|error">`.
-- `<Confirmar titulo detalle accion alConfirmar alCerrar />`, antes de borrar.
+`barra: Componente` en `ui/index.ts` queda fija al pie y sigue al cambiar de
+pantalla, de módulo o de empresa, como el reproductor de `modulos/musica`.
+
+Los componentes de `@plataforma/ui` cubren tablas, formularios con validación,
+ventanas, agenda, dibujo y gráficas. Elige en la tabla de `web/ui/README.md` y
+copia el ejemplo que indica. Lo habitual:
+- Lista: `Cabecera`, `Buscador`, `crearLista`, `Tabla` y `Paginador`. En el
+  celular cada fila pasa a dos líneas: pon primero lo que identifica la fila y
+  marca con `class="fin"` el dato que va a la derecha.
+- Formulario: `crearFormulario` con sus reglas, `<Formulario {f}>` y los campos.
+- Antes de borrar: `<Confirmar titulo detalle accion alConfirmar alCerrar />`.
 
 `comoError(e)` da `.message` para mostrar y `.campos` para el formulario. Usa las
 variables de `web/estilos/tokens.css`. No se permiten colores escritos a mano,
@@ -196,3 +222,7 @@ func TestReglaDelNegocio(t *testing.T) {
 entre empresas, los permisos de cada ruta y que una empresa se pueda exportar e
 importar completa. `Ejemplos` debe llenar todas las tablas, porque esas pruebas
 usan esos datos. Las reglas del negocio las prueba cada módulo.
+
+`c.Como(id)` hace la petición como otra persona de la empresa. `Pedir` con
+`[]byte` envía un archivo, y `e.EspacioUsado()` muestra si quedó alguno suelto.
+Las reglas de pantalla sin componentes se prueban en `ui/*.test.ts` con `node:test`.

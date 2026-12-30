@@ -1,7 +1,6 @@
 package plataforma
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -13,27 +12,30 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"plataforma/plataforma/keycloak"
 	"plataforma/sdk"
 	"plataforma/sdk/conformidad"
 )
 
-// entorno es la plataforma real, con su base propia. Keycloak y el buzón se
-// comparten entre pruebas, así que cada una usa correos distintos.
+// entorno es la plataforma real, con su base propia. El proveedor de
+// identidad y el buzón se comparten entre pruebas, así que cada una usa
+// correos distintos. PROBAR_IDENTIDAD=keycloak los prueba con Keycloak.
 type entorno struct {
-	t     *testing.T
-	p     *Plataforma
-	url   string
-	dueno *pgxpool.Pool
+	t       *testing.T
+	p       *Plataforma
+	url     string
+	dueno   *pgxpool.Pool
+	google  *googleSimulado
+	app     *pgxpool.Pool
+	modulos []sdk.Modulo
 }
 
-var prepararKeycloak sync.Once
+// preparada indica qué proveedores ya se configuraron en esta ejecución.
+var preparada = map[string]bool{}
 
 func montar(t *testing.T, modulos ...sdk.Modulo) *entorno {
 	t.Helper()
@@ -41,85 +43,57 @@ func montar(t *testing.T, modulos ...sdk.Modulo) *entorno {
 	web := t.TempDir()
 	os.WriteFile(filepath.Join(web, "index.html"), []byte("<p>pantalla</p>"), 0o600)
 	t.Setenv("PLATAFORMA_WEB", web)
+	t.Setenv("ARCHIVOS_CARPETA", t.TempDir())
 	t.Setenv("GOOGLE_CLIENTE_ID", "simulado")
 	t.Setenv("GOOGLE_CLIENTE_CLAVE", "simulado")
-	cfg, err := LeerConfig()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Keycloak solo vuelve a la dirección registrada, así que las pruebas
+	e := &entorno{t: t, url: os.Getenv("PLATAFORMA_URL"), dueno: dueno, app: app, modulos: modulos}
+	e.google = nuevoGoogle(t, e.url+"/auth/retorno")
+	// El proveedor solo vuelve a la dirección registrada, así que las pruebas
 	// usan siempre el mismo puerto y corren de a una.
-	u, _ := url.Parse(cfg.URLPublica)
+	u, _ := url.Parse(e.url)
 	l, err := net.Listen("tcp", "127.0.0.1:"+u.Port())
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepararKeycloak.Do(func() {
-		for range 2 { // la segunda vez no debe cambiar ni romper nada
-			a := cfg.ajustesKeycloak(os.Getenv("KEYCLOAK_ADMIN_CLAVE"))
-			a.Proveedor = googleSimulado(t, a.URL, a.AdminClave)
-			if err := keycloak.Preparar(context.Background(), a); err != nil {
-				t.Fatal(err)
-			}
-		}
-	})
-	p, err := Nueva(t.Context(), cfg, app, slog.New(slog.NewTextHandler(t.Output(), nil)), modulos...)
-	if err != nil {
-		t.Fatal(err)
+	proveedor := os.Getenv("PROBAR_IDENTIDAD")
+	if proveedor == "" {
+		proveedor = os.Getenv("IDENTIDAD")
 	}
-	srv := &httptest.Server{Listener: l, Config: &http.Server{Handler: p}}
+	e.cambiarA(proveedor)
+	srv := &httptest.Server{Listener: l, Config: &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { e.p.ServeHTTP(w, r) })}}
 	srv.Start()
 	t.Cleanup(srv.Close)
-	return &entorno{t, p, cfg.URLPublica, dueno}
+	return e
 }
 
-const realmGoogle = "google-simulado"
-
-// googleSimulado crea otro realm que hace de Google.
-func googleSimulado(t *testing.T, url, clave string) map[string]any {
-	adminKeycloak(t, url, clave, "POST", "", map[string]any{"realm": realmGoogle, "enabled": true, "clients": []any{map[string]any{
-		"clientId": "simulado", "secret": "simulado", "standardFlowEnabled": true, "redirectUris": []string{url + "/realms/" + keycloak.Realm + "/broker/google/endpoint"}}}})
-	oidc := url + "/realms/" + realmGoogle + "/protocol/openid-connect/"
-	return map[string]any{"providerId": "oidc", "config": map[string]any{"clientId": "simulado", "clientSecret": "simulado",
-		"clientAuthMethod": "client_secret_post", "authorizationUrl": oidc + "auth", "tokenUrl": oidc + "token", "jwksUrl": oidc + "certs",
-		"useJwksUrl": "true", "validateSignature": "true", "issuer": url + "/realms/" + realmGoogle, "defaultScope": "openid email profile"}}
-}
-
-func adminKeycloak(t *testing.T, base, clave, metodo, camino string, cuerpo any) {
-	t.Helper()
-	resp, err := http.PostForm(base+"/realms/master/protocol/openid-connect/token",
-		url.Values{"grant_type": {"password"}, "client_id": {"admin-cli"}, "username": {"admin"}, "password": {clave}})
+// cambiarA arranca la plataforma con ese proveedor, sobre la misma base.
+func (e *entorno) cambiarA(proveedor string) {
+	e.t.Helper()
+	e.t.Setenv("IDENTIDAD", proveedor)
+	e.t.Setenv("IDENTIDAD_URL", "http://localhost:"+os.Getenv(strings.ToUpper(proveedor)+"_PUERTO"))
+	e.t.Setenv("IDENTIDAD_URL_INTERNA", os.Getenv("IDENTIDAD_URL"))
+	cfg, err := LeerConfig()
 	if err != nil {
-		t.Fatal(err)
+		e.t.Fatal(err)
 	}
-	defer resp.Body.Close()
-	var tok struct {
-		Valor string `json:"access_token"`
+	cfg.GoogleEmisor = e.google.URL
+	for i := 0; i < 2 && !preparada[proveedor]; i++ { // la segunda vez no debe cambiar ni romper nada
+		if err := cfg.prepararIdentidad(context.Background()); err != nil {
+			e.t.Fatal(err)
+		}
 	}
-	json.NewDecoder(resp.Body).Decode(&tok)
-	b, _ := json.Marshal(cuerpo)
-	r, _ := http.NewRequest(metodo, base+"/admin/realms"+camino, bytes.NewReader(b))
-	r.Header.Set("Authorization", "Bearer "+tok.Valor)
-	r.Header.Set("Content-Type", "application/json")
-	if resp, err = http.DefaultClient.Do(r); err != nil {
-		t.Fatal(err)
+	preparada[proveedor] = true
+	if e.p, err = Nueva(e.t.Context(), cfg, e.app, slog.New(slog.NewTextHandler(e.t.Output(), nil)), e.modulos...); err != nil {
+		e.t.Fatal(err)
 	}
-	resp.Body.Close()
-	if resp.StatusCode/100 != 2 && resp.StatusCode != http.StatusConflict {
-		t.Fatalf("keycloak %s %s: %d", metodo, camino, resp.StatusCode)
-	}
-}
-
-// cuentaGoogle crea una persona en el Google simulado.
-func (e *entorno) cuentaGoogle(correo string) {
-	adminKeycloak(e.t, e.p.cfg.KeycloakURLInterna, os.Getenv("KEYCLOAK_ADMIN_CLAVE"), "POST", "/"+realmGoogle+"/users", map[string]any{
-		"username": correo, "email": correo, "emailVerified": true, "enabled": true, "firstName": "Ana", "lastName": "Prueba",
-		"credentials": []any{map[string]any{"type": "password", "value": claveBuena, "temporary": false}}})
 }
 
 func (e *entorno) navegador() *navegador { return nuevoNavegador(e.t, e.url) }
 
+// ejecutar cambia la base a mano. También vacía la memoria, como si hubieran
+// pasado los minutos que dura.
 func (e *entorno) ejecutar(sql string, args ...any) {
+	defer func() { e.p.memoria.vaciar() }()
 	e.t.Helper()
 	if _, err := e.dueno.Exec(e.t.Context(), sql, args...); err != nil {
 		e.t.Fatal(err)
@@ -185,12 +159,16 @@ func (e *entorno) codigoInvitacion(correo string) string {
 	return codigo
 }
 
-// crearClave sigue el correo de Keycloak hasta dejar la contraseña creada.
-func (e *entorno) crearClave(n *navegador, correo, clave string) pagina {
+// crearClave sigue el correo del proveedor hasta dejar la contraseña creada.
+func (e *entorno) crearClave(n *navegador, correo, clave string) {
 	e.t.Helper()
-	p := n.abrir(reEnlace.FindString(e.recibido(correo)))
-	p = n.enlace(p, "action-token")
-	return n.enviar(p, "password-new", clave, "password-confirm", clave)
+	enlace := reEnlace.FindString(e.recibido(correo))
+	if e.p.cfg.esRauthy() {
+		n.claveRauthy(enlace, clave)
+		return
+	}
+	p := n.enlace(n.abrir(enlace), "action-token")
+	n.enlace(n.enviar(p, "password-new", clave, "password-confirm", clave).contiene("Ya puedes entrar"), "/auth/entrar")
 }
 
 const claveBuena = "una-clave-larga-7"
@@ -208,5 +186,14 @@ func (e *entorno) alta(correo string) {
 
 func (n *navegador) entrar(correo, clave string) pagina {
 	n.t.Helper()
-	return n.enviar(n.abrir("/auth/entrar"), "username", correo, "password", clave)
+	return n.identificarse(n.abrir("/auth/entrar"), correo, clave)
+}
+
+// identificarse completa la pantalla de ingreso del proveedor.
+func (n *navegador) identificarse(p pagina, correo, clave string) pagina {
+	n.t.Helper()
+	if esPantallaRauthy(p) {
+		return n.entrarRauthy(p, correo, clave)
+	}
+	return n.enviar(p, "username", correo, "password", clave)
 }

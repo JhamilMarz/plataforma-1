@@ -1,0 +1,23 @@
+id: musica
+nombre: Música
+version: 0.1.0
+sdk: 1
+permisos:
+  musica.escuchar: Escuchar música y crear listas propias
+  musica.administrar: Subir, corregir y eliminar canciones
+roles_sugeridos:
+  Oyente: [musica.escuchar]
+  Encargado: [musica.escuchar, musica.administrar]
+menu:
+  - {texto: Inicio, ruta: /, permiso: musica.escuchar}
+  - {texto: Canciones, ruta: /canciones, permiso: musica.escuchar}
+  - {texto: Álbumes, ruta: /albumes, permiso: musica.escuchar}
+  - {texto: Artistas, ruta: /artistas, permiso: musica.escuchar}
+  - {texto: Tus me gusta, ruta: /favoritas, permiso: musica.escuchar}
+  - {texto: Tus listas, ruta: /listas, permiso: musica.escuchar}
+tablas:
+  - {nombre: cancion, datos_sensibles: false}
+  - {nombre: favorita, datos_sensibles: false}
+  - {nombre: reproduccion, datos_sensibles: false}
+  - {nombre: lista, datos_sensibles: false}
+  - {nombre: lista_cancion, datos_sensibles: false}

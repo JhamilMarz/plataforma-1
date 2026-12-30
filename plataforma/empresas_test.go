@@ -115,7 +115,7 @@ func TestUnaCuentaEnDosEmpresas(t *testing.T) {
 	}
 	var paso map[string]string
 	b.api("POST", "/api/invitacion/aceptar", entradaAceptar{Codigo: codigo}, 200, &paso)
-	b.llega(b.abrir(paso["url"]), "/t/andina")
+	b.llega(b.continuar(b.abrir(paso["url"])), "/t/andina")
 	var yo respuestaYo
 	b.api("GET", "/api/yo", nil, 200, &yo)
 	if len(yo.Empresas) != 2 {

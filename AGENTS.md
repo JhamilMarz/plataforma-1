@@ -13,13 +13,18 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `sdk/conformidad/` | Pruebas que todo módulo debe pasar |
 | `modulos/_plantilla/` | Punto de partida de un módulo |
 | `modulos/productos/` | Módulo de prueba y ejemplo completo |
+| `modulos/musica/` | Reproductor de música. Ejemplo de archivos y de barra al pie |
 | `plataforma/` | Login, empresas, equipos, panel del super admin y Demo. Los módulos no la importan |
-| `plataforma/keycloak/` | Toda la configuración de Keycloak, que `preparar` aplica |
+| `plataforma/proveedor.go` | Quién guarda las cuentas: Rauthy o Keycloak, según `IDENTIDAD` |
+| `plataforma/rauthy/`, `infra/rauthy/` | Lo propio de Rauthy, el que se usa |
+| `plataforma/keycloak/` | Lo propio de Keycloak, que `preparar` aplica |
 | `cmd/plataforma/` | El programa que se despliega |
 | `web/plataforma/` | Pantallas de la plataforma |
 | `infra/keycloak/temas/` | Colores y textos de las pantallas de Keycloak |
-| `web/ui/` | Componentes que usan las pantallas (`@plataforma/ui`) |
-| `web/marco/` | Menú y navegación comunes |
+| `web/ui/` | Componentes que usan las pantallas (`@plataforma/ui`). Guía en `web/ui/README.md` |
+| `web/catalogo/` | Un ejemplo funcionando de cada componente |
+| `web/marco/` | Menú lateral, barra superior y navegación |
+| `infra/produccion/` | Despliegue en un servidor. Guía en `docs/despliegue.md` |
 | `web/estilos/tokens.css` | Colores, espacios y tipografía de todo el sistema |
 | `docs/decisiones/` | Por qué se eligió cada cosa |
 
@@ -28,15 +33,18 @@ al integrarse. El código, los comentarios y los textos van en español.
 |---|---|
 | `make dev MOD=productos` | Abrir un módulo solo en http://127.0.0.1:5173 |
 | `make plataforma` | Abrir la plataforma con login en http://localhost:5173. Correos en http://localhost:8025 |
+| `make catalogo` | Ver todos los componentes en http://127.0.0.1:5173 |
 | `make super-admin CORREO=x` | Invitar a un super admin |
 | `make empresa SLUG=x NOMBRE=x CORREO=x` | Crear una empresa con todos los módulos |
 | `make modulos` | Registrar en la plataforma un módulo nuevo |
 | `make verificar MOD=productos` | Probar un módulo mientras lo cambias |
 | `make verificar` | Probar todo, igual que en CI. Úsalo antes de un pull request |
+| `make despliegue` | Revisar los archivos de producción |
 | `make nuevo MOD=dental` | Crear un módulo desde la plantilla |
 | `make tipos MOD=productos` | Regenerar `ui/tipos.gen.ts` al cambiar `dominio/` |
 
-Si cambias `plataforma/`: `make plataforma-pruebas`, que usa un Keycloak real.
+Si cambias `plataforma/`: `make plataforma-pruebas`, que usa un Rauthy y un
+Keycloak reales. Solo con Keycloak: `PROBAR_IDENTIDAD=keycloak go test ./plataforma`.
 Para una prueba suelta: `go test ./modulos/productos -run TestCicloDeVida`.
 Necesita la base de pruebas, que se levanta con `make bd-pruebas`.
 
@@ -63,5 +71,7 @@ al SDK solo cuando un módulo real lo necesita.
   valores ficticios.
 - Los colores se cambian en `web/estilos/tokens.css`, nunca en una pantalla. Las
   de Keycloak los copian en `infra/keycloak/temas/`.
-- Keycloak no se configura a mano: se cambia `plataforma/keycloak`.
+- Rauthy y Keycloak no se configuran a mano: se cambia `infra/rauthy`,
+  `plataforma/rauthy` o `plataforma/keycloak`. Un cambio de ingreso debe pasar
+  las pruebas con los dos.
 - Un pull request se integra solo con el CI en verde.

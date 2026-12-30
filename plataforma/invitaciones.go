@@ -16,10 +16,7 @@ import (
 	"plataforma/sdk/anfitrion"
 )
 
-const (
-	duraInvitacion = 7 * 24 * time.Hour
-	duraEnlace     = 30 * time.Minute // el que envía Keycloak para crear la contraseña
-)
+const duraInvitacion = 7 * 24 * time.Hour
 
 var errInvitacion = &sdk.Error{Estado: 404, Codigo: "invitacion_invalida",
 	Mensaje: "Esta invitación ya se usó o venció. Pide una nueva a quien te invitó."}
@@ -43,7 +40,7 @@ func normalizarCorreo(v string) (string, bool) {
 
 // InvitarSuperAdmin crea la invitación y envía el correo. Solo se usa desde la
 // terminal del servidor. Si la persona ya lo es, le permite configurar de
-// nuevo su código de verificación.
+// nuevo su segundo factor.
 func (p *Plataforma) InvitarSuperAdmin(ctx context.Context, correo string) error {
 	correo, ok := normalizarCorreo(correo)
 	if !ok {
@@ -165,34 +162,27 @@ func (p *Plataforma) aceptarInvitacion(w http.ResponseWriter, r *http.Request) e
 		if err != nil {
 			return err
 		}
-		if nueva || superAdmin {
-			// Si algo falla después, la cuenta de Keycloak queda sin uso y se
-			// aprovecha en el próximo intento.
-			cuenta, err := p.cuentas.Asegurar(ctx, correo, d.Nombre)
+		if superAdmin {
+			if _, err := tx.Exec(ctx, `UPDATE plataforma.usuario SET super_admin = true WHERE id = $1`, usuario); err != nil {
+				return err
+			}
+			// Las sesiones abiertas tenían límites más largos.
+			if _, err := tx.Exec(ctx, `DELETE FROM plataforma.sesion WHERE usuario_id = $1`, usuario); err != nil {
+				return err
+			}
+		}
+		// El segundo factor vive en el proveedor de identidad, así que el super
+		// admin siempre necesita una cuenta ahí.
+		if conClave = superAdmin || (nueva && !conGoogle); conClave {
+			// Si algo falla después, la cuenta queda sin uso y se aprovecha o
+			// se reemplaza en el próximo intento.
+			cuenta, err := p.cuentas.Invitar(ctx, correo, d.Nombre, superAdmin)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO plataforma.identidad (emisor, sujeto, usuario_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, p.emisor, cuenta, usuario); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO plataforma.identidad (emisor, sujeto, usuario_id) VALUES ($1, $2, $3)
+				ON CONFLICT (usuario_id, emisor) DO UPDATE SET sujeto = excluded.sujeto`, p.ingreso.emisor, cuenta, usuario); err != nil {
 				return err
-			}
-			if superAdmin {
-				if err := p.cuentas.ExigirDobleFactor(ctx, cuenta); err != nil {
-					return err
-				}
-				if _, err := tx.Exec(ctx, `UPDATE plataforma.usuario SET super_admin = true WHERE id = $1`, usuario); err != nil {
-					return err
-				}
-				// Las sesiones abiertas tenían límites más largos.
-				if _, err := tx.Exec(ctx, `DELETE FROM plataforma.sesion WHERE usuario_id = $1`, usuario); err != nil {
-					return err
-				}
-			}
-			// El código de verificación acompaña a la contraseña, así que el
-			// super admin siempre necesita una.
-			if conClave = superAdmin || !conGoogle; conClave {
-				if err := p.cuentas.EnviarCreacionDeClave(ctx, cuenta, duraEnlace); err != nil {
-					return err
-				}
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE plataforma.invitacion SET aceptada_en = now() WHERE id = $1`, id); err != nil {

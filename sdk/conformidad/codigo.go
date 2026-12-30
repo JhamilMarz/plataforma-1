@@ -103,6 +103,9 @@ func revisarUI(p, rel string) (problemas []string) {
 	for _, m := range reImportUI.FindAllStringSubmatch(string(b), -1) {
 		imp := m[1]
 		relativo := strings.HasPrefix(imp, ".") && strings.HasPrefix(path.Join(path.Dir(rel), imp), "ui/")
+		if strings.HasSuffix(rel, ".test.ts") && strings.HasPrefix(imp, "node:") {
+			continue
+		}
 		if imp != "svelte" && !strings.HasPrefix(imp, "svelte/") && imp != "@plataforma/ui" && !relativo {
 			problemas = append(problemas, "no se permite importar "+imp+": usa svelte, @plataforma/ui o archivos de ui/")
 		}
