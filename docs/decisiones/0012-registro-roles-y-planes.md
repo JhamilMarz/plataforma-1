@@ -29,6 +29,10 @@ Fecha: 2026-12-30. Reemplaza la Demo abierta de la decisión 4.
 - **Se limitan cuatro cosas que cualquiera entiende:** personas, registros
   guardados, movimientos del mes y espacio en archivos. Cada una se muestra con
   su porcentaje, y desde el 80 % se avisa.
+- **El límite principal son los movimientos del mes,** como los pedidos por mes de
+  Zoho Inventory. El de registros es holgado, porque se acumulan: una venta de 3
+  productos guarda 8. Con uso máximo, Básico llega al suyo en unos 10 meses y Pro
+  en unos 6. Ahí se acuerda otra cantidad con la empresa o se archiva lo antiguo.
 - **Los cuenta el SDK, no el módulo.** Un módulo nuevo queda limitado sin
   escribir nada. PostgreSQL ya lleva la cuenta de filas por conexión, así que
   no se recorren las tablas. `preparar` vuelve a contar todo en cada despliegue.
