@@ -151,6 +151,10 @@ func TestVidaDeLaSesion(t *testing.T) {
 	n := e.navegador()
 	n.llega(n.entrar(correo, claveBuena), "/")
 
+	if m := valor[float64](e, `SELECT extract(epoch FROM renovar_en - now())::float8 / 60 FROM plataforma.sesion`); m < 13.5 || m > 14 {
+		t.Errorf("renueva a los %.1f minutos, se esperaban 14", m)
+	}
+
 	// Renueva el token con el proveedor, también con peticiones simultáneas.
 	refresh := func() []byte { return valor[[]byte](e, `SELECT refresh FROM plataforma.sesion`) }
 	for range 2 {

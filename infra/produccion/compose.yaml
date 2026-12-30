@@ -178,7 +178,7 @@ configs:
         "flows_enabled": ["authorization_code", "refresh_token"], "challenges": ["S256"],
         "scopes": ["openid"], "default_scopes": ["openid"],
         "access_token_alg": "EdDSA", "id_token_alg": "RS256",
-        "auth_code_lifetime": 60, "access_token_lifetime": 300, "force_mfa": false}]
+        "auth_code_lifetime": 60, "access_token_lifetime": 900, "force_mfa": false}]
   claves:
     content: |
       [{"name": "cuentas", "secret": {"Plain": "${IDENTIDAD_CUENTAS_CLAVE:?}"},
