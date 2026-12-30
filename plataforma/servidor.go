@@ -132,7 +132,7 @@ func (p *Plataforma) rutas() http.Handler {
 	p.rutasAdministracion(poner)
 	mux.Handle("/api/t/", p.modulos)
 	poner("/api/", func(http.ResponseWriter, *http.Request) error { return sdk.ErrNoEncontrado() })
-	mux.HandleFunc("/", anfitrion.Pagina(p.cfg.Web))
+	p.rutasPortada(mux, anfitrion.Pagina(p.cfg.Web))
 
 	h := anfitrion.Defensas(mux)
 	if !strings.HasPrefix(p.cfg.URLPublica, "https://") {

@@ -66,7 +66,7 @@
 
 <div class={['armazon', { plegado }]}>
   <aside>
-    <div class="marca"><Icono nombre="empresa" medida={24} /><span class="texto">Plataforma</span></div>
+    <div class="marca"><Icono nombre="sol" medida={24} /><span class="texto">Sol Nacional</span></div>
     <nav aria-label={etiqueta}>
       {#each secciones as s (s.texto)}
         <a class={['item', { abierta: varias(s) && s === activa }]} href={s.entradas[0]!.href} title={s.texto} aria-current={!varias(s) && s === activa ? 'page' : undefined}>
