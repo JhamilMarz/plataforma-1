@@ -42,8 +42,7 @@ al integrarse. El código, los comentarios y los textos van en español.
 | `make modulos` | Registrar en la plataforma un módulo nuevo |
 | `make verificar MOD=productos` | Probar un módulo mientras lo cambias |
 | `make verificar` | Probar todo, igual que en CI. Úsalo antes de un pull request |
-| `make despliegue` | Revisar los archivos de producción |
-| `make paquete` | Probar que el servidor se instala desde la imagen, sin código |
+| `make despliegue`, `make paquete` | Revisar los archivos de producción y probar que el servidor se instala sin código |
 | `make nuevo MOD=dental` | Crear un módulo desde la plantilla |
 | `make tipos MOD=productos` | Regenerar `ui/tipos.gen.ts` al cambiar `dominio/` |
 
