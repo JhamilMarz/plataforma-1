@@ -7,6 +7,9 @@ Fecha: 2026-12-28
   imagen sirve para amd64 y arm64, y un respaldo basta para mudarse.
 - **El servidor no compila.** GitHub publica la imagen y el despliegue se inicia
   a mano. Compilar necesita más memoria que atender.
+- **El servidor no tiene el código.** Los archivos que necesita viajan dentro de
+  la imagen, en `/servidor`. Así, los dos son siempre de la misma versión. Un
+  segundo repositorio habría que mantenerlo a mano y podría desfasarse.
 - **Solo el proxy se publica.** La base está en una red sin internet, y la
   administración de las cuentas responde 404 desde afuera.
 - **Las claves de administración solo llegan a `preparar`,** que termina antes

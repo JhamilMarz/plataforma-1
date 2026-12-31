@@ -32,4 +32,5 @@ jobs:
           docker buildx create --use
           docker buildx build -f infra/plataforma.Dockerfile --platform linux/amd64,linux/arm64 \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --build-arg "IMAGEN=$imagen:$GITHUB_SHA" \
             -t "$imagen:main" -t "$imagen:$GITHUB_SHA" --push .

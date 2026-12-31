@@ -8,8 +8,9 @@ Mudarse a otro es repetir estos pasos y restaurar el último respaldo.
   máquina virtual así, con 3 GB de música: usó hasta 264 MB de memoria y 119 MB
   de intercambio, y quedaron 1,5 GB de disco libres. Para usar Keycloak en vez de
   Rauthy hace falta 1 GB.
-- **Un dominio** con dos registros `A` hacia la IP del servidor: el principal y
-  `cuentas`. Por ejemplo, `ejemplo.com` y `cuentas.ejemplo.com`.
+- **Un dominio** con tres registros `A` hacia la IP del servidor: el principal,
+  `www` y `cuentas`. Por ejemplo, `ejemplo.com`, `www.ejemplo.com` y
+  `cuentas.ejemplo.com`.
 - **Un servicio de correo por SMTP con STARTTLS.** Sin correo no hay
   invitaciones. DigitalOcean bloquea los puertos 25, 465 y 587: ahí usa un
   servicio que acepte el 2525. Gmail solo sirve donde el 587 esté abierto.
@@ -26,14 +27,20 @@ Mudarse a otro es repetir estos pasos y restaurar el último respaldo.
    se usan, activa los parches automáticos e instala Docker.
    ```sh
    ssh root@SERVIDOR
-   git clone https://github.com/JhamilMarz/plataforma-1 /tmp/plataforma
-   /tmp/plataforma/infra/produccion/preparar-servidor.sh
+   curl -fsSLO https://raw.githubusercontent.com/JhamilMarz/plataforma-1/main/infra/produccion/preparar-servidor.sh
+   bash preparar-servidor.sh
    ```
-   Antes de cerrar esa ventana, comprueba en otra que entras con
+   Crea el usuario `despliegue`, que entra con tu misma llave, y le cierra la
+   entrada a `root`. Antes de cerrar esa ventana, comprueba en otra que entras con
    `ssh despliegue@SERVIDOR`.
-3. Con el usuario `despliegue`, crea la configuración:
+
+   Si ya entras con un usuario propio, ejecuta el script con `sudo bash`. Para usar
+   ese usuario en vez de crear `despliegue`, agrega su nombre al final. Respeta tu
+   puerto de SSH y tu Docker, pero desactiva las contraseñas de SSH para todos.
+3. Con el usuario `despliegue`, descarga la plataforma y crea la configuración.
+   Llegan solo los archivos que el servidor usa, sin código fuente:
    ```sh
-   git clone https://github.com/JhamilMarz/plataforma-1 ~/plataforma
+   curl -fsSL https://raw.githubusercontent.com/JhamilMarz/plataforma-1/main/infra/produccion/actualizar.sh | bash
    cd ~/plataforma/infra/produccion
    ./crear-env.sh ejemplo.com
    nano .env   # correo y RESPALDO_CLAVE_PUBLICA
@@ -47,19 +54,27 @@ Mudarse a otro es repetir estos pasos y restaurar el último respaldo.
    El segundo correo pide elegir cómo entrar: elige **passkey**. Sin ella no se
    administra la plataforma. Si la pierdes, repite el comando y crea otra.
 
-La imagen la publica GitHub al integrar en `main`. La primera vez, abre el
-paquete `plataforma` en tu perfil de GitHub y cámbialo a público, o el servidor
-no podrá descargarlo.
+GitHub compila y publica la imagen al integrar en `main`. El servidor solo la
+descarga; no necesita una cuenta de GitHub mientras el paquete `plataforma` sea
+público.
+
+### Si ya instalaste con `git clone`
+Ejecuta el mismo comando del paso 3. Aparta el código en
+`~/plataforma-anterior`, conserva tu `.env` y tus datos, y publica la última
+versión. Cuando todo funcione, borra esa carpeta. Si guardaste ahí otros
+archivos, cópialos antes.
 
 ## Actualizar
 ```sh
-cd ~/plataforma && git pull && infra/produccion/desplegar.sh
+cd ~/plataforma/infra/produccion
+./actualizar.sh
 ```
-Respalda antes de cambiar nada. Hay unos segundos de pausa.
+Espera a que GitHub termine de publicar la imagen, unos minutos después de
+integrar. Respalda antes de cambiar nada. Hay unos segundos de pausa.
 
-Para volver a una versión anterior, pon en `.env`
-`IMAGEN=ghcr.io/jhamilmarz/plataforma:<commit>` y ejecuta `./desplegar.sh`. Las
-migraciones no se deshacen: si el cambio tocó la base, restaura el respaldo.
+Para volver a una versión anterior, usa `./actualizar.sh <commit>`: al actualizar
+se muestra cuál tenías. Para aplicar un cambio de `.env` sin cambiar de versión,
+usa `./desplegar.sh`. Las migraciones no se deshacen: si el cambio tocó la base, restaura el respaldo.
 
 ## Respaldos
 Se hacen solos cada día a las 3:00 de Bolivia, cifrados, y se guardan 14 días en
@@ -70,9 +85,11 @@ o descárgalos a tu computadora:
 scp 'despliegue@SERVIDOR:respaldos/*' .
 ```
 
-Para recuperar en un servidor nuevo, haz los pasos 1 y 2, clona el repositorio y
-ejecuta, con la clave privada copiada solo para esto:
+Para recuperar en un servidor nuevo, haz el paso 2 y ejecuta, con la clave privada
+copiada solo para esto:
 ```sh
+curl -fsSL https://raw.githubusercontent.com/JhamilMarz/plataforma-1/main/infra/produccion/actualizar.sh | bash
+cd ~/plataforma/infra/produccion
 ./restaurar.sh plataforma-FECHA.tar.gz.age respaldos.key
 rm respaldos.key
 ```

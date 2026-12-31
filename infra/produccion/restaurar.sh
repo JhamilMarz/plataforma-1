@@ -12,6 +12,8 @@ trap 'rm -rf "$tmp"' EXIT
 age -d -i "$clave" "$archivo" | tar -C "$tmp" -xz
 if [ ! -e .env ]; then
   cp "$tmp/env" .env
+  # La imagen debe ser de la misma versión que estos archivos.
+  sed -i "s|^IMAGEN=.*|$(grep '^IMAGEN=' .env.example)|" .env
   echo "Se recuperó .env del respaldo."
 fi
 for n in BD_SUPERUSUARIO_CLAVE BD_MIGRADOR_CLAVE BD_APP_CLAVE BD_IDENTIDAD_CLAVE IDENTIDAD_ADMIN_CLAVE IDENTIDAD_CUENTAS_CLAVE CLAVE_CUENTAS CLAVE_SESIONES; do

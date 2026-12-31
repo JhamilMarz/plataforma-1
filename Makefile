@@ -5,7 +5,7 @@ MODULOS := $(notdir $(patsubst %/modulo.yaml,%,$(filter-out modulos/_plantilla/%
 PRUEBAS := docker compose --env-file .env.test -p plataforma-pruebas
 GITLEAKS := zricethezav/gitleaks:v8.30.1
 
-.PHONY: ayuda dev plataforma catalogo super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker despliegue
+.PHONY: ayuda dev plataforma catalogo super-admin reiniciar nuevo modulos empresa tipos verificar comun modulo plataforma-pruebas bd-pruebas plantilla secretos docker despliegue paquete
 
 ayuda: ## Muestra los comandos
 	@grep -hE '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 14
@@ -97,6 +97,9 @@ despliegue: ## Revisa los archivos de producción, sin levantar nada
 	./crear-env.sh ejemplo.com >/dev/null; sed -i -E 's/^(SMTP_[A-Z]+)=$$/\1=x/' .env; docker compose config -q; \
 	docker run --rm -e DOMINIO=ejemplo.com -v "$$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
 	caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1
+
+paquete: ## Prueba que el servidor se instala y actualiza desde la imagen, sin código
+	@infra/probar-paquete.sh
 
 docker: exigir-mod ## Construye la imagen de un módulo solo
 	docker build -f infra/modulo.Dockerfile --build-arg MOD=$(MOD) -t plataforma-modulo-$(MOD) .
