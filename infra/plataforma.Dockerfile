@@ -22,8 +22,21 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags=
 # Con dueño propio: un volumen nuevo lo hereda, y así se puede escribir en él.
 RUN mkdir /archivos
 
+# Lo que el servidor necesita además de la imagen, sin código fuente. Lo saca
+# infra/produccion/actualizar.sh, y queda fijado a esta misma versión.
+FROM --platform=$BUILDPLATFORM alpine:3 AS servidor
+COPY infra/produccion /servidor/infra/produccion
+COPY infra/postgres /servidor/infra/postgres
+COPY infra/rauthy /servidor/infra/rauthy
+COPY infra/keycloak /servidor/infra/keycloak
+ARG IMAGEN=ghcr.io/jhamilmarz/plataforma:main
+RUN sed -i "s|^IMAGEN=.*|IMAGEN=$IMAGEN|" /servidor/infra/produccion/.env.example
+
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=go --chown=nonroot:nonroot /archivos /archivos
 COPY --from=go /plataforma /plataforma
 COPY --from=web /src/web/dist /web
+COPY --from=servidor /servidor /servidor
+# Para borrar del servidor las versiones que ya no se usan.
+LABEL plataforma=imagen
 ENTRYPOINT ["/plataforma"]

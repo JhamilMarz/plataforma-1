@@ -32,4 +32,4 @@ jobs:
       - run: make verificar
       - run: make despliegue
       - run: make docker MOD=productos
-      - run: docker build -f infra/plataforma.Dockerfile .
+      - run: make paquete

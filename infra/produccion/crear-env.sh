@@ -16,4 +16,4 @@ umask 077
   echo "CLAVE_CUENTAS=$(openssl rand -base64 32)"
   echo "CLAVE_SESIONES=$(openssl rand -base64 32)"
 } > .env
-echo "Se creó infra/produccion/.env. Completa ahí el correo y RESPALDO_CLAVE_PUBLICA."
+echo "Se creó $PWD/.env. Completa ahí el correo y RESPALDO_CLAVE_PUBLICA."

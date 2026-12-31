@@ -1,6 +1,7 @@
 .git
-.env
-.env.*
+**/.env
+**/.env.*
+!infra/produccion/.env.example
 node_modules
 web/dist
 .archivos
