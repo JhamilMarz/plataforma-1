@@ -97,6 +97,7 @@ despliegue: ## Revisa los archivos de producción, sin levantar nada
 	./crear-env.sh ejemplo.com >/dev/null; sed -i -E 's/^(SMTP_[A-Z]+)=$$/\1=x/' .env; docker compose config -q; \
 	docker run --rm -e DOMINIO=ejemplo.com -v "$$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine \
 	caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1
+	@infra/probar-proxy.sh
 
 paquete: ## Prueba que el servidor se instala y actualiza desde la imagen, sin código
 	@infra/probar-paquete.sh

@@ -64,6 +64,13 @@ Ejecuta el mismo comando del paso 3. Aparta el código en
 versión. Cuando todo funcione, borra esa carpeta. Si guardaste ahí otros
 archivos, cópialos antes.
 
+### Con Cloudflare por delante
+Funciona con la nube gris o naranja, sin cambiar nada en el servidor. Antes de
+pasar a naranja, elige el modo SSL **Full (strict)**: con otro, el sitio puede
+quedar redirigiendo sin fin. Cloudflare publica sus direcciones en
+[cloudflare.com/ips](https://www.cloudflare.com/ips). Si agrega alguna, súmala en
+`Caddyfile`; mientras falte, quienes lleguen por ella comparten el límite de intentos.
+
 ## Actualizar
 ```sh
 cd ~/plataforma/infra/produccion
